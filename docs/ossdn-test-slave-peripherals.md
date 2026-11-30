@@ -224,10 +224,36 @@ If apk says the kmod does not match the running kernel, this board was flashed f
 
 ### C. `powermgt-daemon` (compiled APK)
 
-Package is in `linkit/mypackages/application/powermgt-daemon` (`CONFIG_PACKAGE_powermgt-daemon=m`). APK:
+You **do not write** this daemon. It is the same 15.05 power-management program, already in the bringup feed and built as an APK. Install that APK; do not create the files by hand.
+
+Three different names (easy to mix up):
+
+| Name | What it is | You write it? | Where it is |
+| --- | --- | --- | --- |
+| `powermgt-daemon` | C program (the real daemon) | **No** | **Host source:** `openwrt25.12.5_bringup/linkit/mypackages/application/powermgt-daemon/` (copied from `openwrt25_12_5/mypackages/…`, originally 15.05). **Host APK:** `linkit/bin/packages/mipsel_24kc/mypackages/powermgt-daemon-1.0.0-r1.apk`. **On the board after `apk add`:** `/bin/powermgt-daemon` |
+| `/etc/init.d/powermgt_daemon` | small **start/stop** shell script (underscore, not hyphen) | **No** — inside the same APK (`files/config/powermgt_daemon`) | On the board only **after** `apk add`. `start` launches `/bin/powermgt-daemon` |
+| `/etc/pwrmgt_daemonstchk` | loop that restarts the daemon if it dies | **No** — inside the same APK (`files/config/pwrmgt_daemonstchk`) | `/etc/pwrmgt_daemonstchk` after install. `xmfh-init-script` starts it at boot **if this file exists** |
+| `/tmp/powermgt_daemon` | **Unix socket**, not a script | **No** | Appears **only while the daemon process is running**. `ossdn-test powermgt` connects here. If `ls` says missing, the process is not up |
+
+On a board that has **only** `ossdntest` today, **none** of these are present until you install the APK. Check:
+
+```sh
+ls -l /bin/powermgt-daemon /etc/init.d/powermgt_daemon /etc/pwrmgt_daemonstchk /tmp/powermgt_daemon
+# before apk: all "No such file"
+```
+
+Package path: `linkit/mypackages/application/powermgt-daemon` (`CONFIG_PACKAGE_powermgt-daemon=m`). APK:
 
 ```
 linkit/bin/packages/mipsel_24kc/mypackages/powermgt-daemon-1.0.0-r1.apk
+```
+
+If that APK is missing on the host, compile (already done once in this tree):
+
+```bash
+cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup/linkit
+make package/powermgt-daemon/compile
+ls -l bin/packages/mipsel_24kc/mypackages/powermgt-daemon-*.apk
 ```
 
 Install **after** I2C kmods (the daemon talks I2C + UART):

@@ -358,6 +358,8 @@ APKs are **built**. Copy to the board (USB stick / SCP) and install in this orde
 3. `powermgt-daemon-1.0.0-r1.apk` then start `/etc/init.d/powermgt_daemon`. Confirm `/tmp/powermgt_daemon`.
 4. `ossdn-test boottimeproductinfo` then re-run the CLIs that failed.
 
+Do **not** write these daemons yourself. They are the 15.05 programs, already in the feed and APK. Names and where they live: [slave / peripherals §C](./ossdn-test-slave-peripherals.md#c-powermgt-daemon-compiled-apk) (you do not write `/tmp/powermgt_daemon` either — that is a socket the process creates).
+
 If a kmod apk refuses the running kernel, that image is not 6.12.94 from this tree — then a sysupgrade is required (ask). OTDR emu stays **blocked**.
 
 ### 3.4 Verify
