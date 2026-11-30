@@ -127,8 +127,9 @@ Then instrument CLIs: `otdr` / `ocm` / `sfp` / `batterymanagement` / `powermgt` 
 
 If a command fails, classify it:
 
-- **missing chip** (bare module) → N/A, not a firmware fail
-- **missing daemon** (power MCU / emu) → next 15.05 package
+- **missing I2C adapter** (`/dev/i2c-0`) → 1701 / 1751 / 1801; needs I2C kmods in the **running** image ([slave / peripherals](./ossdn-test-slave-peripherals.md))
+- **missing chip** (bare module, NACK) → N/A, not a firmware fail
+- **missing daemon** (power MCU / emu) → 1028 / 1253; next 15.05 package
 - **missing file** (`/tmp/product_info.json`, MCU blob) → init or firmware-files
 
 Do **not** run `otdr_fw` / `ocm_fw` / `sfp_fw` / `fslrst` unless you intend to write instrument firmware.
@@ -158,7 +159,8 @@ Pick one slice when ready: **init-only**, **power MCU**, **gauge**, or **OTDR** 
 | Build / `=m` vs `=y` | [ossdn-test.md](./ossdn-test.md) |
 | `.c` / `.h` vs 15.05 | [ossdn-test-source-changes.md](./ossdn-test-source-changes.md) |
 | Test plan (can / cannot yet) | [ossdn-test-testplan.md](./ossdn-test-testplan.md) |
-| Troubleshooting log (issue 1 = productinfo 1201) | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) |
+| Troubleshooting log (issue 1 = 1201; issue 3 = empty JSON / slave inits) | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) |
+| Packed unit slave / peripheral readout | [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md) |
 | APK install (SSH / USB) | [ossdn-test-install.md](./ossdn-test-install.md) |
 | `productinfo` 1201 | [ossdn-test.md §7](./ossdn-test.md#7-troubleshooting) |
 | Old libwebsockets Makefile | [libwebsockets-disabled.md](./libwebsockets-disabled.md) |
@@ -167,4 +169,4 @@ Pick one slice when ready: **init-only**, **power MCU**, **gauge**, or **OTDR** 
 
 **OpenWrt:** v25.12.5  
 **Legacy:** OpenWrt 15.05 XMF-H  
-**Phase 4:** first slice 24 November 2026 — `xmfh-init-script` for auto `productinfo`; remaining companions not copied
+**Phase 4:** init slice done; I2C kmods selected 30 Nov 2026 (need sysupgrade); `powermgt-daemon` next; emu blocked

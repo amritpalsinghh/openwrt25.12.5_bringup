@@ -1,6 +1,6 @@
 # ossdn-test troubleshooting (one issue at a time)
 
-[← Back to Main README](../README.md) · [Build / run](./ossdn-test.md) · [Test plan](./ossdn-test-testplan.md) · [Source changes](./ossdn-test-source-changes.md)
+[← Back to Main README](../README.md) · [Build / run](./ossdn-test.md) · [Test plan](./ossdn-test-testplan.md) · [Source changes](./ossdn-test-source-changes.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md)
 
 Living log of **runtime** `ossdn-test` problems on OpenWrt v25.12.5 bringup. Each issue is a numbered section: symptom → cause → steps to resolve → how to verify → leftover limits.
 
@@ -325,11 +325,46 @@ Reboot: `productinfo` still as in issue 1. No golden/U-Boot flash. Wi-Fi stays a
 
 ---
 
-## Issue 3 — (next)
+## Issue 3 — packed unit: empty product JSON and slave init errors (1701 / 1751 / 1801 / 1028 / 1253 / gpio14)
 
-Record the next `ossdn-test` runtime failure here: symptom, cause, steps, verify.
+**Status:** classified 30 November 2026. Full map and steps: [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md).  
+Do **not** change `ossdn_test.c`.
+
+### 3.1 Symptom (packed XMF-H, slaves attached)
+
+| Command | Result |
+| --- | --- |
+| `productinfo` | JSON present, **all keys empty** (not 1201) |
+| `powermgt` | `otdr Init Error: 1028` |
+| `batterymanagement` | `BatteryAPIInit` **1701** |
+| `diagdata` | `GetDiagnosticsData` **1751** |
+| `mirror` | LED init **1801**, then mirroring **1871** |
+| `osa_cal` / set / reset | `OCMinit` **1253** (cleanup may print OTDR **1029**) |
+| `eventTest` | cannot open `/sys/class/gpio/gpio14/value` |
+| `i2c_read_timeout readTimeout` | not a hardware fail — needs a **number** (`ossdn-test i2c_read_timeout 1000`) |
+
+### 3.2 Cause (two stacks)
+
+1. **I2C:** 1701 / 1751 / 1801 are all `mraa_i2c_init(0)` returning NULL. Bringup `.config` had `kmod-i2c-core` and `kmod-i2c-mt7628` **not set**, so `/dev/i2c-0` is missing. Empty product fields that come from EEPROM / Freescale I2C follow from that.
+2. **UART + power socket:** 1028 / 1253 need `ttyS0`/`ttyS1` **and** `/tmp/powermgt_daemon`. `powermgt-daemon` is not in this image.
+3. **GPIO:** `eventTest` opens sysfs **gpio14**. Init export errors are ignored. Full eventTest also needs gpio2 and `/dev/pcf857x`.
+
+### 3.3 Steps
+
+APKs are **built**. Copy to the board (USB stick / SCP) and install in this order — details in [slave / peripherals](./ossdn-test-slave-peripherals.md):
+
+1. `kmod-i2c-core-6.12.94-r1.apk` then `kmod-i2c-mt7628-6.12.94-r1.apk` (from `linkit/bin/targets/ramips/mt76x8/packages/`). Confirm `/dev/i2c-0`.
+2. `xmfh-init-script-1.0.0-r3.apk` then `/etc/init.d/xmfh-init-script start` (GPIO 0/2/14/17).
+3. `powermgt-daemon-1.0.0-r1.apk` then start `/etc/init.d/powermgt_daemon`. Confirm `/tmp/powermgt_daemon`.
+4. `ossdn-test boottimeproductinfo` then re-run the CLIs that failed.
+
+If a kmod apk refuses the running kernel, that image is not 6.12.94 from this tree — then a sysupgrade is required (ask). OTDR emu stays **blocked**.
+
+### 3.4 Verify
+
+After I2C is in the **running** image: `/dev/i2c-0` exists; battery / diag / LED no longer 1701/1751/1801. `powermgt` may still be 1028 until the daemon. `productinfo` 1201 stays gone; keys fill per layer in the slave doc.
 
 ---
 
 **OpenWrt:** v25.12.5 bringup  
-**Related:** [ossdn-test.md §7](./ossdn-test.md#7-troubleshooting) · [test plan](./ossdn-test-testplan.md)
+**Related:** [ossdn-test.md §7](./ossdn-test.md#7-troubleshooting) · [test plan](./ossdn-test-testplan.md) · [slave / peripherals](./ossdn-test-slave-peripherals.md)

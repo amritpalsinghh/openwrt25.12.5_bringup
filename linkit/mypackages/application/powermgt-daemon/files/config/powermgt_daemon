@@ -1,0 +1,35 @@
+#! /bin/sh
+
+# /etc/init.d/powermgt-daemon: start and stop daemon
+
+POWERMGT_DAEMON=`which powermgt-daemon`
+DAEMON_OPTS=' '
+
+test -x $POWERMGT_DAEMON || exit 0
+
+
+export PATH=\
+/bin:\
+/sbin:\
+/usr/bin:\
+/usr/sbin
+
+case "$1" in
+  start)
+	echo -e "Starting powermgt-daemon..."
+	start-stop-daemon -q -S -b -x $POWERMGT_DAEMON -- $DAEMON_OPTS
+        echo -e "done."
+	;;
+  stop)
+        echo -e "Stopping powermgt-daemon..."
+	start-stop-daemon -q -K -x $POWERMGT_DAEMON
+        echo -e "done."
+	;;
+
+
+  *)
+	echo "Usage: /etc/init.d/powermgt-daemon {start|stop}"
+	exit 1
+esac
+
+exit 0

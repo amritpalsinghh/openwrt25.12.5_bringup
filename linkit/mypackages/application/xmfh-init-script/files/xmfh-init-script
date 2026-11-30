@@ -24,17 +24,40 @@ run_ossdn() {
         fi
 }
 
+# 15.05 used /sys/class/gpio/export. Kernel 6.12 still has CONFIG_GPIO_SYSFS=y
+# on ramips, but export can fail (busy / wrong number). Do not hide errors.
+gpio_setup() {
+        local n="$1" dir="$2"
+        if [ ! -e /sys/class/gpio/export ]; then
+                echo "xmfh-init: no GPIO sysfs; skip gpio$n" > /dev/console
+                return 1
+        fi
+        if [ ! -d "/sys/class/gpio/gpio$n" ]; then
+                if ! echo "$n" >/sys/class/gpio/export 2>/dev/console; then
+                        echo "xmfh-init: gpio$n export failed" > /dev/console
+                        return 1
+                fi
+        fi
+        echo "$dir" >"/sys/class/gpio/gpio$n/direction" 2>/dev/console || true
+        shift 2
+        while [ $# -gt 0 ]; do
+                case "$1" in
+                        value=*) echo "${1#value=}" >"/sys/class/gpio/gpio$n/value" 2>/dev/console || true ;;
+                        edge=*) echo "${1#edge=}" >"/sys/class/gpio/gpio$n/edge" 2>/dev/console || true ;;
+                esac
+                shift
+        done
+        return 0
+}
+
 start() {
         start=`date +%s`
 
         #Create flag file HW rev 1.1 if value in EEPROM indicates 1.1
         run_ossdn hwrev
 
-        ##### Export  GPIO0 ##########
-        echo 0 >/sys/class/gpio/export 2>/dev/null || true
-        echo out >/sys/class/gpio/gpio0/direction 2>/dev/null || true
-        echo 0 >/sys/class/gpio/gpio0/value 2>/dev/null || true
-        echo 1 >/sys/class/gpio/gpio0/value 2>/dev/null || true
+        ##### Export GPIO0 (slave enable / reset pulse, 15.05) ##########
+        gpio_setup 0 out value=0 value=1
 
         #Check SW3_CHECK
         run_ossdn sw3_check
@@ -83,15 +106,10 @@ start() {
                 echo "pwrmgt_daemonstchk not installed; skip" > /dev/console
         fi
 
-        ##### Export the power button GPIO ##########
-        echo 14 >/sys/class/gpio/export 2>/dev/null || true
-        echo in >/sys/class/gpio/gpio14/direction 2>/dev/null || true
-        echo both >/sys/class/gpio/gpio14/edge 2>/dev/null || true
-
-        ##### Export  GPIO17 and Set it's value to 1 ##########
-        echo 17 >/sys/class/gpio/export 2>/dev/null || true
-        echo out >/sys/class/gpio/gpio17/direction 2>/dev/null || true
-        echo 1 >/sys/class/gpio/gpio17/value 2>/dev/null || true
+        ##### Export power-button GPIO14, I2C-int GPIO2, GPIO17 ##########
+        gpio_setup 14 in edge=both
+        gpio_setup 2 in
+        gpio_setup 17 out value=1
 
         ############################
         #   Start the OTDR EMU     #

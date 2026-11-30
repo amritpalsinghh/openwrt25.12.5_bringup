@@ -1,6 +1,6 @@
 # ossdn-test
 
-[← Back to Main README](../README.md) · [`.c` / `.h` vs 15.05](./ossdn-test-source-changes.md) · [Install on device](./ossdn-test-install.md) · [Test plan](./ossdn-test-testplan.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [§7 Troubleshooting](#7-troubleshooting)
+[← Back to Main README](../README.md) · [`.c` / `.h` vs 15.05](./ossdn-test-source-changes.md) · [Install on device](./ossdn-test-install.md) · [Test plan](./ossdn-test-testplan.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md) · [§7 Troubleshooting](#7-troubleshooting)
 
 Build and run the 15.05 XMF-H CLI **`ossdn-test`** on OpenWrt **v25.12.5** (LinkIt Smart 7688). This file is only about that binary compiling and running on the device.
 
@@ -76,9 +76,12 @@ CONFIG_PACKAGE_kmod-usb-core=y
 CONFIG_PACKAGE_kmod-usb-storage=y
 CONFIG_PACKAGE_kmod-scsi-core=y
 CONFIG_PACKAGE_kmod-fs-vfat=y
+CONFIG_PACKAGE_kmod-i2c-core=y
+CONFIG_PACKAGE_kmod-i2c-mt7628=y
+CONFIG_PACKAGE_powermgt-daemon=m
 ```
 
-USB stick APK copy needs those kmods **in the running image**. They are selected for the next sysupgrade; they are not on a board flashed before this change. See [ossdn-test-install.md §5](./ossdn-test-install.md#5-usb-stick-board-usb-host).
+USB stick APK copy needs the USB kmods **in the running image**. I2C slaves (battery, LED, diag, EEPROM) need `kmod-i2c-core` + `kmod-i2c-mt7628` **in the running image** (`/dev/i2c-0`). Both sets are selected for the next sysupgrade; they are not on a board flashed before this change. See [ossdn-test-install.md §5](./ossdn-test-install.md#5-usb-stick-board-usb-host) and [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md).
 
 `ossdntest=m` = **module / APK only** (not baked into the next sysupgrade). Libs stay `=y` so a flashed image already has `libmraa` and the XMF interface `.so` files. `libmraa-python3` / `python3` are **not** selected.
 
@@ -319,6 +322,10 @@ r1 put `imageflash.sh` and `wifiwait.sh` in `/etc/init.d/`. `apk` `default_posti
 
 The `packages.adb` cache warnings with `--network=no` are harmless.
 
+### 7.7 Packed unit: empty `productinfo` keys and slave init errors
+
+JSON exists (not 1201) but fields are `""`; `batterymanagement` **1701**, `diagdata` **1751**, `mirror` **1801/1871**, `powermgt` **1028**, `osa_cal` **1253**, `eventTest` cannot open gpio14. Cause is missing `/dev/i2c-0` (I2C kmods), missing `/tmp/powermgt_daemon`, and GPIO export. Full map and order: [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md). Do not edit `ossdn_test.c`.
+
 ---
 
 ## 8. Test plan (summary)
@@ -327,11 +334,11 @@ Full write-up: [ossdn-test-testplan.md](./ossdn-test-testplan.md).
 
 | Can succeed now | Cannot yet |
 | --- | --- |
-| APK install, musl `ldd`, usage banner | `powermgt` / `fslslavechk` like 15.05 (no power daemon) |
-| `productinfo` **1201** if cache missing; **auto after reboot** once `xmfh-init-script` is installed | OTDR scan / `emu_*` (`otdr_emu` **blocked** — no musl sources) |
-| Manual `boottimeproductinfo` then `productinfo` | `gaugeSet`, flashers, `xmfhwxx`, Wi-Fi SSH (network reset) |
-| `hwrev`, `led`, `IO_EXP2`, battery on **packed** XMF-H | Firmware write cmds (`otdr_fw` / `ocm_fw` / `sfp_fw` / `fslrst`) — **do not run** |
-| I2C NACK on **bare** LinkIt = N/A, not a compile fail | |
+| APK install, musl `ldd`, usage banner | I2C slaves on the **current** image (`/dev/i2c-0` missing until new sysupgrade) |
+| `productinfo` **1201** if cache missing; **auto after reboot** once `xmfh-init-script` is installed | `powermgt` / `osa_cal` like 15.05 (no power daemon) |
+| Manual `boottimeproductinfo` then `productinfo` (keys may stay empty) | OTDR scan / `emu_*` (`otdr_emu` **blocked** — no musl sources) |
+| `hwrev`, `led`, `IO_EXP2`, battery on **packed** XMF-H **after** I2C kmods are in the running image | `gaugeSet`, flashers, `xmfhwxx`, Wi-Fi SSH (network reset) |
+| I2C NACK on **bare** LinkIt = N/A, not a compile fail | Firmware write cmds (`otdr_fw` / `ocm_fw` / `sfp_fw` / `fslrst`) — **do not run** |
 
 ---
 

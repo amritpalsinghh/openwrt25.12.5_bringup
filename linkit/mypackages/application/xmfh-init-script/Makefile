@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xmfh-init-script
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_LICENSE:=GPL-2.0-only
 
@@ -19,6 +19,7 @@ define Package/xmfh-init-script/description
   ossdn-test boottimeproductinfo so productinfo works after reboot.
   Runtime: /bin/ossdn-test (package ossdntest). Missing 15.05 companions
   (otdr_emu, gaugeSet, wifiwait) are skipped so this still completes.
+  GPIO 0/2/14/17 export failures are printed on console (kernel 6.12).
 endef
 
 define Build/Prepare

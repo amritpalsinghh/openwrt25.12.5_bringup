@@ -121,7 +121,7 @@ pthread_t OCMtid = -1;
 /* 25.12.5 */
 pthread_t OCMtid = 0;
 ```
-
+LEDsLEDsLEDs
 ### Why this fix
 
 `pthread_create` still overwrites the variable. `0` is the same “unset” sentinel used elsewhere in this tree. Reset / power-switch logic is unchanged.

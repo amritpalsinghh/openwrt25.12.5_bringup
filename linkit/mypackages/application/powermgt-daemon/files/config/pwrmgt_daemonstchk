@@ -1,0 +1,19 @@
+#!/bin/sh
+
+POWERMGT_DAEMON=/etc/init.d/powermgt_daemon
+
+while :
+do
+
+        #check whether server is running or not
+        POWERMGT_DAEMON_PID=`pidof powermgt-daemon`
+
+        if [ $? != 0 ]
+        then
+                echo "powermgt-daemon is not running"
+                $POWERMGT_DAEMON start
+        fi
+
+        sleep 5
+done
+

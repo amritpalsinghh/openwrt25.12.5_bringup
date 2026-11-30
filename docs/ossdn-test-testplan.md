@@ -1,6 +1,6 @@
 # ossdn-test — test plan (bringup)
 
-[← Back to Main README](../README.md) · [Build / run](./ossdn-test.md) · [Install APK](./ossdn-test-install.md) · [Source changes](./ossdn-test-source-changes.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Phase 4](./project-phases.md)
+[← Back to Main README](../README.md) · [Build / run](./ossdn-test.md) · [Install APK](./ossdn-test-install.md) · [Source changes](./ossdn-test-source-changes.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md) · [Phase 4](./project-phases.md)
 
 This is the **test plan for `ossdn-test` on OpenWrt v25.12.5 bringup**. It says what can succeed **now**, what you need, how to run it, and what **cannot** be tested yet (and why).
 
@@ -53,7 +53,7 @@ Record which board you used.
 | `ossdntest` APK | `/bin/ossdn-test` after [install](./ossdn-test-install.md) |
 | `xmfh-init-script` APK | `/etc/init.d/xmfh-init-script` (`=m`); enable then reboot for auto `productinfo` |
 | `libmraa`, `liblog-maker`, `libocminterface`, `libotdrinterface`, `libhweventcallback`, `libi2cinterface`, `libledinterface`, `libbatterymanagement` | `=y` in the image |
-| Kernel I2C / GPIO (6.12) | mraa talks to the bus |
+| Kernel I2C / GPIO (6.12) | mraa talks to the bus **after** `kmod-i2c-core` + `kmod-i2c-mt7628` are in the **running** image (`/dev/i2c-0`). Selected in `.config`; not on boards flashed before that |
 
 ### 3.2 Not on this image (later phase 4)
 
@@ -242,9 +242,9 @@ ossdn-test occ
 # ossdn-test osa_cal     # read only; skip set/reset unless you mean to write cal
 ```
 
-**PASS:** API status 0 / printed values.  
-**N/A:** NACK, no module.  
-**NOT YET:** hangs waiting on emu socket `/tmp/ii_vi_otdr_emu` → missing `otdr_emu`.
+**PASS:** API status 0 / printed values **and** `/dev/i2c-0` exists.  
+**N/A:** NACK, no module (adapter is present).  
+**NOT YET:** 1701 / 1751 / 1801 → no I2C adapter ([slave doc](./ossdn-test-slave-peripherals.md)). Hangs on `/tmp/ii_vi_otdr_emu` → missing `otdr_emu`.
 
 Debug log (safe):
 
@@ -295,8 +295,9 @@ These commands may **start**. They cannot match 15.05 product behaviour on **thi
 | Test | Command / check | Why not yet | Unblocks when |
 | --- | --- | --- | --- |
 | Full 15.05 boot (emu + gauge + Wi-Fi + golden) | Console line plus those daemons running | Init now **skips** missing companions so `productinfo` can run | later packages; emu **blocked** |
-| GPIO 0 / 14 / 17 as 15.05 | `ls /sys/class/gpio/gpio14` | Init tries export; kernel **6.12** sysfs may already own the line | hardware proof on 6.12 |
-| `fslslavechk` / `fslver` / `powermgt` like 15.05 | `ossdn-test fslslavechk` `fslver` `powermgt` | No `pwrmgt_daemonstchk` / UART daemon | `powermgt-daemon` |
+| GPIO 0 / 14 / 17 as 15.05 | `ls /sys/class/gpio/gpio14` | Init tries export; kernel **6.12** sysfs may already own the line | hardware proof on 6.12; [slave doc](./ossdn-test-slave-peripherals.md) |
+| I2C slaves on **current** flash | `ls /dev/i2c-0`; battery / LED / diag | `kmod-i2c-*` not in the running image → 1701 / 1751 / 1801 | new sysupgrade with I2C kmods |
+| `fslslavechk` / `fslver` / `powermgt` like 15.05 | `ossdn-test fslslavechk` `fslver` `powermgt` | No `pwrmgt_daemonstchk` / UART daemon (`1028`) | `powermgt-daemon` |
 | MCU version in product JSON | `cat /tmp/product_info.json` | Daemon + `boottimeproductinfo` at boot | init + power daemon |
 | `gaugeSet enable4` | `/root/fuelgauge_flags/gaugeSet enable4` | Package not in bringup | `gaugeSet` + `firmware-files` |
 | OTDR version / scan / live | `ossdn-test otdr normal_scan 0 1 1 1` (and 6, 18, …) | 15.05 talks to **`otdr_emu`** over Unix socket; init **exits** if emu missing | **BLOCKED:** uClibc binary, **no musl C sources** |
