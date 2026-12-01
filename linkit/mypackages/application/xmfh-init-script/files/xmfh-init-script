@@ -14,6 +14,7 @@ POWERMGT_DAEMONSCRIPT=/etc/init.d/powermgt_daemon
 WIFI_STALLSCRIPT=/usr/lib/xmfh/wifiwait.sh
 IMAGE_SCRIPT=/usr/lib/xmfh/imageflash.sh
 STOP_LED_ANIMATION=/root/LED_STOP_ANIMATION
+XMFH_GPIO_BASE=0
 
 run_ossdn() {
         if command -v ossdn-test >/dev/null 2>&1; then
@@ -24,26 +25,45 @@ run_ossdn() {
         fi
 }
 
-# 15.05 used /sys/class/gpio/export. Kernel 6.12 still has CONFIG_GPIO_SYSFS=y
-# on ramips, but export can fail (busy / wrong number). Do not hide errors.
+# 15.05 used SoC line numbers 0/2/14/17 with gpiochip base 0.
+# Kernel 6.12 gpio sysfs uses global numbers: mt7688 bank0 base is 512
+# (gpiochip512/544/576). echo 0/14/17 → "invalid GPIO"; echo 512+N works.
+# Pick the lowest gpiochip base whose ngpio covers line 17.
+gpio_bank0_base() {
+        local chip b n best=""
+        for chip in /sys/class/gpio/gpiochip*; do
+                [ -f "$chip/base" ] || continue
+                n=$(cat "$chip/ngpio" 2>/dev/null) || continue
+                b=$(cat "$chip/base" 2>/dev/null) || continue
+                [ "$n" -ge 18 ] 2>/dev/null || continue
+                if [ -z "$best" ] || [ "$b" -lt "$best" ]; then
+                        best=$b
+                fi
+        done
+        echo "${best:-0}"
+}
+
+# n is the 15.05 SoC line. sysfs node is gpio$((base+n)).
 gpio_setup() {
-        local n="$1" dir="$2"
+        local n="$1" dir="$2" sys
+        sys=$((XMFH_GPIO_BASE + n))
         if [ ! -e /sys/class/gpio/export ]; then
-                echo "xmfh-init: no GPIO sysfs; skip gpio$n" > /dev/console
+                echo "xmfh-init: no GPIO sysfs; skip SoC gpio$n" > /dev/console
                 return 1
         fi
-        if [ ! -d "/sys/class/gpio/gpio$n" ]; then
-                if ! echo "$n" >/sys/class/gpio/export 2>/dev/console; then
-                        echo "xmfh-init: gpio$n export failed" > /dev/console
+        if [ ! -d "/sys/class/gpio/gpio$sys" ]; then
+                if ! echo "$sys" >/sys/class/gpio/export 2>/dev/console; then
+                        echo "xmfh-init: SoC gpio$n (sysfs $sys) export failed" > /dev/console
                         return 1
                 fi
         fi
-        echo "$dir" >"/sys/class/gpio/gpio$n/direction" 2>/dev/console || true
+        echo "xmfh-init: SoC GPIO $n -> sysfs gpio$sys (base=$XMFH_GPIO_BASE)" > /dev/console
+        echo "$dir" >"/sys/class/gpio/gpio$sys/direction" 2>/dev/console || true
         shift 2
         while [ $# -gt 0 ]; do
                 case "$1" in
-                        value=*) echo "${1#value=}" >"/sys/class/gpio/gpio$n/value" 2>/dev/console || true ;;
-                        edge=*) echo "${1#edge=}" >"/sys/class/gpio/gpio$n/edge" 2>/dev/console || true ;;
+                        value=*) echo "${1#value=}" >"/sys/class/gpio/gpio$sys/value" 2>/dev/console || true ;;
+                        edge=*) echo "${1#edge=}" >"/sys/class/gpio/gpio$sys/edge" 2>/dev/console || true ;;
                 esac
                 shift
         done
@@ -52,6 +72,10 @@ gpio_setup() {
 
 start() {
         start=`date +%s`
+
+        XMFH_GPIO_BASE=$(gpio_bank0_base)
+        echo "$XMFH_GPIO_BASE" >/tmp/xmfh_gpio_base
+        echo "xmfh-init: gpiochip bank0 base=$XMFH_GPIO_BASE" > /dev/console
 
         #Create flag file HW rev 1.1 if value in EEPROM indicates 1.1
         run_ossdn hwrev

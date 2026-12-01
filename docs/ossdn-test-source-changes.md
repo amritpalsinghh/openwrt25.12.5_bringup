@@ -121,7 +121,7 @@ pthread_t OCMtid = -1;
 /* 25.12.5 */
 pthread_t OCMtid = 0;
 ```
-LEDsLEDsLEDs
+
 ### Why this fix
 
 `pthread_create` still overwrites the variable. `0` is the same “unset” sentinel used elsewhere in this tree. Reset / power-switch logic is unchanged.
@@ -373,8 +373,10 @@ This does **not** replace the source edits. The edits in §§2–7 fix real miss
 | `transport/powermgtsocket/inc/power_socket_client.h` | missing `termio.h` | `termios.h` | musl |
 | `ossdn-test/Makefile` | 15.05 build recipe | license, staging flags, `gcc14-legacy.mk` | OpenWrt 25 / apk / GCC 14 |
 | `ossdn-test/files/Makefile` | ignored OpenWrt `CFLAGS`/`LDFLAGS` | pass them into compile and link | flags actually apply |
+| `HwEventCallback/.../HardwareEventCallback.c` | `open("/sys/class/gpio/gpio14")` | open `gpio(base+14)` / `gpio(base+2)` | kernel 6.12 gpiochip base 512; not a CLI change |
+| `otdrinterface/.../otdr_interface.c` | `echo >/sys/class/gpio/gpio17/value` | write `gpio(base+17)` | same GPIO numbering |
 
-No algorithm, protocol, or `ossdn-test` command-line behaviour was changed.
+No algorithm, protocol, or `ossdn-test` command-line behaviour was changed. GPIO sysfs **paths** changed so 15.05 SoC lines still work on kernel 6.12. Details: [troubleshooting issue 4](./ossdn-test-troubleshooting.md#issue-4--kernel-612-gpio-sysfs-uses-chip-base-512-invalid-gpio-01417).
 
 ---
 

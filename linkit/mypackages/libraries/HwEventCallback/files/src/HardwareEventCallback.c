@@ -29,8 +29,6 @@
 
 /** DEFINE MACRO */
 #define PCF8575DEVNODE				"/dev/pcf857x"
-#define SYSFS_GPIO14_VAL_FILE		"/sys/class/gpio/gpio14/value"
-#define SYSFS_GPIO2_VAL_FILE		"/sys/class/gpio/gpio2/value"
 #define CHANGESBYTE(x,y)	((x >> y) & 0x01)
 #define MF_BUTTON_BIT				12
 #define MOD_ABS_BIT					6
@@ -57,6 +55,42 @@ void (*EventCallPtr)(E_EVENTS_TYPE i_e_eventName); 	//callback global pointer
 int g_fd_devNode = -1;		//device node
 int g_fd_pwrStatus = -1; //gpio14 file-descriptor
 int g_fd_intI2CStatus = -1; //gpio2 file-descriptor
+/* 15.05: /sys/class/gpio/gpio14|2. Kernel 6.12: gpio(base+N), base from init. */
+static char g_sysfs_gpio14_val[72];
+static char g_sysfs_gpio2_val[72];
+
+static int xmfh_gpio_sysfs_base(void)
+{
+	FILE *fp;
+	int base = 0;
+
+	fp = fopen("/tmp/xmfh_gpio_base", "r");
+	if (fp) {
+		if (fscanf(fp, "%d", &base) == 1) {
+			fclose(fp);
+			return base;
+		}
+		fclose(fp);
+	}
+	fp = fopen("/sys/class/gpio/gpiochip512/base", "r");
+	if (fp) {
+		if (fscanf(fp, "%d", &base) != 1)
+			base = 512;
+		fclose(fp);
+		return base;
+	}
+	return 0;
+}
+
+static void xmfh_gpio_sysfs_paths_init(void)
+{
+	int b = xmfh_gpio_sysfs_base();
+
+	snprintf(g_sysfs_gpio14_val, sizeof g_sysfs_gpio14_val,
+		 "/sys/class/gpio/gpio%d/value", b + 14);
+	snprintf(g_sysfs_gpio2_val, sizeof g_sysfs_gpio2_val,
+		 "/sys/class/gpio/gpio%d/value", b + 2);
+}
 bool g_b_stopThreads;        // This variable stops PCF threads
 bool g_b_stopPwrThread;        // This variable stops the thread
 bool g_b_stopI2CInitThread;        // This variable stops I2C init thread
@@ -112,7 +146,7 @@ void *get_i2c_int_sts(void* arg)
     unsigned int l_ui_CurrentByte = 0;	//pcf current byte variable
 
     if(g_fd_intI2CStatus < 0)
-    {   printf("ERROR!! %s File is not open\n", SYSFS_GPIO2_VAL_FILE);
+    {   printf("ERROR!! %s File is not open\n", g_sysfs_gpio2_val);
         return NULL;
     }
 
@@ -132,7 +166,7 @@ void *get_i2c_int_sts(void* arg)
 
     while(false == g_b_stopI2CInitThread)
     {   if(g_fd_intI2CStatus < 0)
-        {   printf("ERROR!! %s File is not open\n", SYSFS_GPIO2_VAL_FILE);
+        {   printf("ERROR!! %s File is not open\n", g_sysfs_gpio2_val);
             break;
         }
 
@@ -251,7 +285,7 @@ void* PwrEventProcess(void* arg)
 
     /** Check the Global file descriptor */
     if(g_fd_pwrStatus < 0)
-    {   printf("ERROR!! %s File is not open Ret:%d\n", SYSFS_GPIO14_VAL_FILE,g_fd_devNode);
+    {   printf("ERROR!! %s File is not open Ret:%d\n", g_sysfs_gpio14_val,g_fd_devNode);
         return NULL;
     }
 
@@ -265,7 +299,7 @@ void* PwrEventProcess(void* arg)
     while(false == g_b_stopPwrThread)
     {   /** Check the Global file descriptor */
         if(g_fd_pwrStatus < 0)
-        {   printf("ERROR!! %s File is not open Ret:%d\n", SYSFS_GPIO14_VAL_FILE,g_fd_devNode);
+        {   printf("ERROR!! %s File is not open Ret:%d\n", g_sysfs_gpio14_val,g_fd_devNode);
             break;
         }
 
@@ -601,18 +635,20 @@ int HardwareEventCallbackInit(void (*EventCB)(E_EVENTS_TYPE i_e_eventName))
         }
 		#endif
 
-        //Open GPIO14's value file
-        g_fd_pwrStatus = open(SYSFS_GPIO14_VAL_FILE, O_RDONLY);
+        xmfh_gpio_sysfs_paths_init();
+
+        //Open GPIO14's value file (sysfs global number = gpiochip base + 14)
+        g_fd_pwrStatus = open(g_sysfs_gpio14_val, O_RDONLY);
         if(g_fd_pwrStatus < 0)
-        {   printf("ERROR!! Can't open :%s Ret:%d\n", SYSFS_GPIO14_VAL_FILE,g_fd_devNode);
+        {   printf("ERROR!! Can't open :%s Ret:%d\n", g_sysfs_gpio14_val,g_fd_devNode);
             l_i_retStatus = HARDWARE_EVENT_FAIL;
             break;
         }
 
         //Open GPIO2's value file
-        g_fd_intI2CStatus = open(SYSFS_GPIO2_VAL_FILE, O_RDONLY);
+        g_fd_intI2CStatus = open(g_sysfs_gpio2_val, O_RDONLY);
         if(g_fd_intI2CStatus < 0)
-        {   printf("ERROR!! Can't open :%s \n", SYSFS_GPIO2_VAL_FILE);
+        {   printf("ERROR!! Can't open :%s \n", g_sysfs_gpio2_val);
             l_i_retStatus = HARDWARE_EVENT_FAIL;
             break;
         }

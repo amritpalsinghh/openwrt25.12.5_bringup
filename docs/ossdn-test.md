@@ -324,7 +324,7 @@ The `packages.adb` cache warnings with `--network=no` are harmless.
 
 ### 7.7 Packed unit: empty `productinfo` keys and slave init errors
 
-JSON exists (not 1201) but fields are `""`; `batterymanagement` **1701**, `diagdata` **1751**, `mirror` **1801/1871**, `powermgt` **1028**, `osa_cal` **1253**, `eventTest` cannot open gpio14. Cause is missing `/dev/i2c-0` (I2C kmods), missing `/tmp/powermgt_daemon`, and GPIO export. Full map and order: [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md). Do not edit `ossdn_test.c`.
+JSON exists (not 1201) but fields are `""`; `batterymanagement` **1701**, `diagdata` **1751**, `mirror` **1801/1871**, `powermgt` **1028**, `osa_cal` **1253**, `eventTest` cannot open gpio14. After a new image, init still prints `invalid GPIO 0/14/17` because kernel 6.12 gpiochip bases are **512/544/576** — use **512+N** ([troubleshooting issue 4](./ossdn-test-troubleshooting.md#issue-4--kernel-612-gpio-sysfs-uses-chip-base-512-invalid-gpio-01417)). Also missing `/dev/i2c-0` (I2C kmods) and `/tmp/powermgt_daemon`. Full map: [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md). Do not edit `ossdn_test.c`.
 
 ---
 

@@ -1,6 +1,6 @@
 # Cursor understanding — XMF-H OpenWrt (do not rediscover)
 
-**Last updated:** 30 November 2026 (peripherals implemented: init r3 GPIO, powermgt-daemon APK, I2C kmod APKs; install on board next)  
+**Last updated:** 1 December 2026 (init r4 GPIO sysfs **base+N**; HwEventCallback + otdr_interface paths; issue 4)  
 **Read this first** in every session. Do not scan `openwrt15.05/staging_dir` or `build_dir`. Do not re-derive Makefile rules from scratch.
 
 Longer docs (only open if the task needs them):
@@ -26,8 +26,9 @@ Longer docs (only open if the task needs them):
 | `ossdn-test-slave-peripherals.md` | packed unit: empty productinfo keys, 1701/1751/1801/1028/1253/gpio14; I2C vs power daemon |
 | `ossdn-test-install.md` | APK not in image: find, SCP/SSH, USB stick, U-Boot USB firmware |
 | `libwebsockets-disabled.md` | why 15.05 `additional_files/libwebsockets` Makefile is renamed; packages feed 4.4.1 |
-| `github-tags.md` | annotated tag commands; `v0.0.1`–`v0.0.4` on GitHub; `v0.0.5` xmfh-init-script + USB; reuse on any git repo |
+| `github-tags.md` | annotated tag commands; `v0.0.1`–`v0.0.4` on GitHub; `v0.0.5` init+USB; `v0.0.6` ossdn-test issues; reuse on any git repo |
 | `project-phases.md` | Phases 1–3 done; **phase 4** ossdn-test + 15.05 companion modules (discussion) |
+| `migration-journey-kt.md` | End-to-end KT/presentation: phases, code diffs, reasons, effects, benefits |
 
 Copies live in both `openwrt25_12_5/docs/` and `/home/amrit/XMF_H/openwrt/docs/`.
 
@@ -145,7 +146,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 
 ### Product behaviour kept from 15.05
 
-- `xmfh-init-script` START=99: `ossdn-test hwrev/sw3_check/IO_EXP2/fslslavechk/op_sw_en/led/boottimeproductinfo/power_off_otdr`; GPIO sysfs 0/14/17; starts `pwrmgt_daemonstchk`, `otdr_emu`, `gaugeSet enable4`, `wifiwait.sh`, `imageflash.sh`
+- `xmfh-init-script` START=99: `ossdn-test hwrev/sw3_check/IO_EXP2/fslslavechk/op_sw_en/led/boottimeproductinfo/power_off_otdr`; GPIO sysfs SoC 0/2/14/17 as **gpiochip base + N** (6.12 mt7688 bank0 base **512** → 512/514/526/529); starts `pwrmgt_daemonstchk`, `otdr_emu`, `gaugeSet enable4`, `wifiwait.sh`, `imageflash.sh`. `PKG_RELEASE:=4`.
 - `wifiwait.sh`: wait 60s for `/tmp/_wifiStart` then `wifi up radio0`
 - `linkit` init: copy `/www/index_7688.html` → `/www/index.html`; delay Wi-Fi
 - SSID `XMF-H_<MAC>` unless U-Boot `wifi_ssid`
@@ -159,7 +160,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 - Do not treat `extra_provides` as “they run on musl”
 - Do not re-enable yunbridge unless user asks
 - Do not convert init scripts to procd unless asked
-- Do not blindly drop GPIO sysfs until hardware proves 6.12 broke it
+- GPIO sysfs works on 6.12; **numbers changed**. `echo 0/14/17` → `invalid GPIO`. Use 512+N. Init r4 + HwEventCallback r2 + otdrinterface r2. Issue 4 in `ossdn-test-troubleshooting.md`.
 - Do not copy 15.05 `feeds.conf` URLs
 - OTDR blobs in `firmware-files` were already commented out in 15.05 — leave them
 - Source-only dirs (no package): `libraries/common`, `crc`, `freescaleinterface`, `powermanagement`, `transport` — still copied into other packages
@@ -184,7 +185,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 
 ## 8. Next work (when asked)
 
-0. Bringup tree is `openwrt25.12.5_bringup`. **Phase 4** peripherals: `xmfh-init-script` r3 (GPIO 0/2/14/17), `powermgt-daemon=m` APK, I2C kmod APKs (`kmod-i2c-core` `kmod-i2c-mt7628`, kernel 6.12.94). **Install those APKs on the board** (see `docs/ossdn-test-slave-peripherals.md`). Full sysupgrade only if kmod apk rejects kernel version. Network left as user reset. Do not `make` firmware unless asked. `otdr_emu` still blocked.
+0. Bringup tree is `openwrt25.12.5_bringup`. **Phase 4** peripherals: `xmfh-init-script` **r4** (SoC GPIO 0/2/14/17 → sysfs **512/514/526/529** on kernel 6.12), `libhweventcallback` r2 + `libotdrinterface` r2 (same offset), `powermgt-daemon=m` APK, I2C kmod APKs (`kmod-i2c-core` `kmod-i2c-mt7628`, kernel 6.12.94). **Install r4 + lib APKs on the board** (see `docs/ossdn-test-troubleshooting.md` issue 4). `echo 0/14/17` is invalid; user-proven working exports are 514/526/529. Full sysupgrade only if kmod apk rejects kernel version. Network left as user reset. Do not `make` firmware unless asked. `otdr_emu` still blocked. `pwrmgt_daemonstchk` still missing until daemon APK is installed.
    Scratch `.gitignore`: **track** OpenWrt source (`include/`, `package/`, `target/`, `tools/`, `toolchain/`, `config/`, `.config`). **Ignore** `bin/`, `build_dir/`, `dl/`, `staging_dir/`, `tmp/`, `feeds/`, `*.log`, `*.pem`, `.config.old`, `scripts/config/*.o`. Do not use `*config*` / `*makefile*` / `*.json` globs. `setup.sh` writes that same ignore file. `dl/` was untracked with `git rm --cached` (not committed until asked).
 1. Old tree: `cd openwrt25_12_5 && make -j$(nproc)` then flash new sysupgrade (`sysupgrade -n`, console 57600).
 2. Optionally `CONFIG_PACKAGE_libmraa-python3=y`.

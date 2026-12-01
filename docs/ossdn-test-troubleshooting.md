@@ -354,7 +354,7 @@ Do **not** change `ossdn_test.c`.
 APKs are **built**. Copy to the board (USB stick / SCP) and install in this order — details in [slave / peripherals](./ossdn-test-slave-peripherals.md):
 
 1. `kmod-i2c-core-6.12.94-r1.apk` then `kmod-i2c-mt7628-6.12.94-r1.apk` (from `linkit/bin/targets/ramips/mt76x8/packages/`). Confirm `/dev/i2c-0`.
-2. `xmfh-init-script-1.0.0-r3.apk` then `/etc/init.d/xmfh-init-script start` (GPIO 0/2/14/17).
+2. `xmfh-init-script-1.0.0-r4.apk` then `/etc/init.d/xmfh-init-script start` (SoC GPIO 0/2/14/17 as sysfs **512+N** — issue 4).
 3. `powermgt-daemon-1.0.0-r1.apk` then start `/etc/init.d/powermgt_daemon`. Confirm `/tmp/powermgt_daemon`.
 4. `ossdn-test boottimeproductinfo` then re-run the CLIs that failed.
 
@@ -365,6 +365,156 @@ If a kmod apk refuses the running kernel, that image is not 6.12.94 from this tr
 ### 3.4 Verify
 
 After I2C is in the **running** image: `/dev/i2c-0` exists; battery / diag / LED no longer 1701/1751/1801. `powermgt` may still be 1028 until the daemon. `productinfo` 1201 stays gone; keys fill per layer in the slave doc.
+
+---
+
+## Issue 4 — kernel 6.12 GPIO sysfs uses chip base 512 (`invalid GPIO 0/14/17`)
+
+**Status:** fixed in tree 1 December 2026 (`xmfh-init-script` **r4** + lib path helpers). Install the new APKs on the board; do **not** change `ossdn_test.c`.  
+**Date:** 1 December 2026
+
+This is why init still failed **after** the new image and I2C kmods: sysfs GPIO is present, but the **numbers** 15.05 used are no longer valid.
+
+### 4.1 Symptom (UART after `/etc/init.d/xmfh-init-script start`)
+
+```
+EEPROM Hardware Revision Failed. Return Value: 2103
+export_store: invalid GPIO 0
+can't create /sys/class/gpio/gpio0/direction: nonexistent directory
+ERROR: Failed to communicate with PwrMgtMCU's Slave Device , Status: 2251
+Optical Switch Enable Failed. Returned:1720
+export_store: invalid GPIO 14
+export_store: invalid GPIO 17
+pwrmgt_daemonstchk not installed; skip
+Failed to Initialize Error <1801>
+ERROR: BatteryAPIInit Error no: 1701
+Boottime Productinfo error: 1740
+OTDR Power off failed. Returned:1028
+```
+
+Board proof that GPIO **is** there:
+
+```
+ls /sys/class/gpio/
+  export  gpiochip512  gpiochip544  gpiochip576  unexport
+
+cat /sys/class/gpio/gpiochip*/base
+  512
+  544
+  576
+
+echo 0 >/sys/class/gpio/export     → invalid GPIO 0
+echo 514 >/sys/class/gpio/export   → gpio514 appears (SoC GPIO 2)
+echo 526 >/sys/class/gpio/export   → gpio526 (SoC GPIO 14)
+echo 529 >/sys/class/gpio/export   → gpio529 (SoC GPIO 17)
+```
+
+`/sys/class/i2c-dev/` exists on this image (I2C kmods are in the flash). That is **not** this issue.
+
+### 4.2 Cause
+
+OpenWrt **15.05** (kernel 3.18) exported SoC line numbers **0, 2, 14, 17**. The first gpiochip base was **0**, so sysfs nodes were `/sys/class/gpio/gpio0` … `gpio17`.
+
+OpenWrt **25.12.5** (kernel **6.12**) still has `CONFIG_GPIO_SYSFS=y`, but Linux now assigns a **global** number = `gpiochip.base + line`. On LinkIt mt7688:
+
+| Chip | Base | Lines | Role |
+| --- | --- | --- | --- |
+| `gpiochip512` | **512** | 32 (SoC 0–31) | bank0 — XMF-H product GPIOs |
+| `gpiochip544` | 544 | 32 | bank1 |
+| `gpiochip576` | 576 | 32 | bank2 |
+
+SoC GPIO **N** must be exported as **512+N**. Exporting `0`, `14`, or `17` is out of range → `export_store: invalid GPIO` and no `gpioN/` directory.
+
+Init r3 still wrote those 15.05 numbers, so GPIO0 never pulsed (slave enable), GPIO14/2 never existed for `eventTest`, GPIO17 never existed for OTDR UART mux.
+
+| 15.05 SoC line | 6.12 sysfs | Direction (same as 15.05) | Used for |
+| --- | --- | --- | --- |
+| 0 | **512** | out, pulse 0 then 1 | slave enable / reset |
+| 2 | **514** | in | I2C interrupt (`eventTest`) |
+| 14 | **526** | in, edge both | power button (`eventTest`) |
+| 17 | **529** | out, 1 | OTDR UART select |
+
+`cat /sys/kernel/debug/gpio` on the board matches this: `gpio-523` = SoC 11 (bootstrap), `gpio-550` = bank1 reset, `gpio-556` = wifi LED.
+
+Cascade from missing GPIO0: I2C slaves can NACK even with `/dev/i2c-0` present → **2103** EEPROM, **2251** Freescale, **1720** optical switch, **1801** LED, **1701** battery, **1740** ADC/productinfo. **1028** is still the missing `powermgt-daemon` (issue 3). `pwrmgt_daemonstchk not installed` is the same.
+
+### 4.3 Files affected and why
+
+`ossdn_test.c` is **not** changed. Only the 15.05 hardcoded sysfs numbers.
+
+| File | Why it had to change |
+| --- | --- |
+| `linkit/mypackages/application/xmfh-init-script/files/xmfh-init-script` | Boot exports GPIO 0/2/14/17. Must export **base+N** and write `gpio$(base+N)/{direction,value,edge}`. Detects lowest `gpiochip*` base with `ngpio >= 18` (512 on 6.12, 0 on 15.05). Writes `/tmp/xmfh_gpio_base` for the libraries. |
+| `linkit/mypackages/application/xmfh-init-script/Makefile` | `PKG_RELEASE` **3 → 4** so apk can upgrade. |
+| `linkit/mypackages/libraries/HwEventCallback/files/src/HardwareEventCallback.c` | `eventTest` opened `/sys/class/gpio/gpio14/value` and `gpio2/value`. Those nodes never exist on 6.12. Now opens `gpio(base+14)` / `gpio(base+2)` (`/tmp/xmfh_gpio_base` or `gpiochip512`). |
+| `linkit/mypackages/libraries/HwEventCallback/Makefile` | `PKG_RELEASE` **1 → 2**. |
+| `linkit/mypackages/libraries/otdrinterface/files/src/otdr_interface.c` | `OtdrSwitchUart()` did `echo … >/sys/class/gpio/gpio17/value`. Same offset for **17**. |
+| `linkit/mypackages/libraries/otdrinterface/Makefile` | `PKG_RELEASE` **1 → 2**. |
+
+Not changed: `ossdn_test.c`, I2C kmod `.config`, `powermgt-daemon` (still must be **installed** on the board).
+
+### 4.4 What the tree now does
+
+Init `gpio_setup N` exports sysfs **512+N** (on this board) and prints:
+
+```
+xmfh-init: gpiochip bank0 base=512
+xmfh-init: SoC GPIO 0 -> sysfs gpio512 (base=512)
+```
+
+Libraries read `/tmp/xmfh_gpio_base` first, else `gpiochip512/base`, else `0`.
+
+### 4.5 Install on the board (no full firmware rebuild)
+
+After compiling the three packages (see below), copy APKs to USB/SCP:
+
+```
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r4.apk
+linkit/bin/packages/mipsel_24kc/mypackages/libhweventcallback-1.0-r2.apk
+linkit/bin/packages/mipsel_24kc/mypackages/libotdrinterface-1.0-r2.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r4.apk
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libhweventcallback-1.0-r2.apk
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libotdrinterface-1.0-r2.apk
+/etc/init.d/xmfh-init-script start
+```
+
+Libs are `=y` in the image; `--force-reinstall` overlays `/usr/lib`. If apk refuses, a sysupgrade that includes these libs is required (ask).
+
+Still required from issue 3: `powermgt-daemon-1.0.0-r1.apk` then `/etc/init.d/powermgt_daemon start`.
+
+### 4.6 Verify
+
+```sh
+cat /tmp/xmfh_gpio_base
+# expect 512
+
+ls -d /sys/class/gpio/gpio512 /sys/class/gpio/gpio514 \
+      /sys/class/gpio/gpio526 /sys/class/gpio/gpio529
+
+cat /sys/class/gpio/gpio512/direction   # out
+cat /sys/class/gpio/gpio512/value       # 1 after the init pulse
+cat /sys/class/gpio/gpio514/direction   # in
+cat /sys/class/gpio/gpio526/direction   # in
+cat /sys/class/gpio/gpio529/direction   # out
+
+# these must still fail:
+echo 0 >/sys/class/gpio/export
+```
+
+Then `ossdn-test hwrev` / `boottimeproductinfo`. **2103 / 1701 / 1801** can clear once GPIO0 is high and I2C slaves ACK. **1028** stays until the power daemon. `eventTest` can open gpio526; full eventTest still needs `/dev/pcf857x`.
+
+### 4.7 Compile (packages only, not firmware)
+
+From `openwrt25.12.5_bringup/linkit`:
+
+```sh
+make package/xmfh-init-script/compile V=s
+make package/HwEventCallback/compile V=s
+make package/otdrinterface/compile V=s
+```
 
 ---
 

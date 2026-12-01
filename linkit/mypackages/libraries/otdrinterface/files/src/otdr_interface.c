@@ -6321,6 +6321,40 @@ int OtdrLiveAvgEvent(T_DUMPEVENT *live_event_table)
  * @return  On success returns OTDR_COMMAND_SUCCESS and error code otherwise.
  *
  */
+/* 15.05 wrote gpio17. Kernel 6.12 needs gpio(base+17); base from init or gpiochip512. */
+static int xmfh_gpio_sysfs_base(void)
+{
+	FILE *fp;
+	int base = 0;
+
+	fp = fopen("/tmp/xmfh_gpio_base", "r");
+	if (fp) {
+		if (fscanf(fp, "%d", &base) == 1) {
+			fclose(fp);
+			return base;
+		}
+		fclose(fp);
+	}
+	fp = fopen("/sys/class/gpio/gpiochip512/base", "r");
+	if (fp) {
+		if (fscanf(fp, "%d", &base) != 1)
+			base = 512;
+		fclose(fp);
+		return base;
+	}
+	return 0;
+}
+
+static void xmfh_gpio_write_soc(int soc_line, int value)
+{
+	char cmd[160];
+
+	snprintf(cmd, sizeof cmd,
+		 "echo %d >/sys/class/gpio/gpio%d/value",
+		 value, xmfh_gpio_sysfs_base() + soc_line);
+	system(cmd);
+}
+
 int OtdrSwitchUart(int otdr_connection)
 {
 
@@ -6345,7 +6379,7 @@ int OtdrSwitchUart(int otdr_connection)
                 external_otdr_flag = 0;
                 OTDR_REQUEST_TIMEOUT	=	1000000;
                 OTDR_REQUEST_EXT_TIMEOUT =	3000000;
-                system("echo 1 >/sys/class/gpio/gpio17/value");
+                xmfh_gpio_write_soc(17, 1);
             }
             else
             {
@@ -6363,7 +6397,7 @@ int OtdrSwitchUart(int otdr_connection)
                 external_otdr_flag = 1;
                 OTDR_REQUEST_TIMEOUT	=	1000000 * 15;
                 OTDR_REQUEST_EXT_TIMEOUT =	3000000 * 15;
-                system("echo 0 >/sys/class/gpio/gpio17/value");
+                xmfh_gpio_write_soc(17, 0);
             }
             else
             {
