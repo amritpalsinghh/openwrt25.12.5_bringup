@@ -2,7 +2,7 @@
 
 [← Back to Main README](../README.md) · [Build / run](./ossdn-test.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Test plan](./ossdn-test-testplan.md) · [Phase 4](./project-phases.md)
 
-**Date:** 1 December 2026 (GPIO sysfs **base+N** in init r4; install r4 + lib APKs on the board)  
+**Date:** 1 December 2026 (GPIO sysfs **base+N**; install init **r5** — r4 stayed as `.apk-new`)  
 **Tree:** `openwrt25.12.5_bringup`  
 **Board:** packed XMF-H (LinkIt + slaves). This is **not** a compile fail and **not** `ossdn_test.c`.
 
@@ -14,7 +14,7 @@ Do not edit `ossdn_test.c` to invent slave data.
 
 | Piece | Status | Artifact |
 | --- | --- | --- |
-| GPIO 0 / 2 / 14 / 17 export as **gpiochip base + N** (6.12: 512/514/526/529) | **Done** (`xmfh-init-script` **r4**) | `linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r4.apk` |
+| GPIO 0 / 2 / 14 / 17 export as **gpiochip base + N** (6.12: 512/514/526/529); GPIO0 before `hwrev` | **Done** (`xmfh-init-script` **r6**; body in `/usr/lib/xmfh/xmfh-boot`) | `linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r6.apk` |
 | `powermgt-daemon` + `pwrmgt_daemonstchk` | **Done** (`=m`) | `linkit/bin/packages/mipsel_24kc/mypackages/powermgt-daemon-1.0.0-r1.apk` |
 | I2C kmods `kmod-i2c-core` `kmod-i2c-mt7628` | **Selected `=y`**, kernel rebuilt so `/dev/i2c-0` can exist | `linkit/bin/targets/ramips/mt76x8/packages/kmod-i2c-*-6.12.94-r1.apk` |
 | `otdr_emu` | **Not implemented** | uClibc, no musl sources |
@@ -126,7 +126,7 @@ logread | grep -i xmfh
 | No `/dev/i2c-0` | Image has **no** I2C kmods. `mraa_i2c_init(0)` is NULL → 1701 / 1751 / 1801. New sysupgrade required |
 | `/dev/i2c-0` exists, still 1701 | Pinmux / GPIO0 / NACK. Run §6 then `ossdn-test hwrev` / `IO_EXP2` |
 | No `/tmp/powermgt_daemon` | **1028** / **1253** until `powermgt-daemon` is installed and started |
-| No `gpio512` / `gpio526` (only `gpiochip*`) | Kernel rejected 15.05 numbers. Install init **r4** (issue 4). Do **not** `echo 0` / `echo 14` |
+| No `gpio512` / `gpio526` (only `gpiochip*`) | Kernel rejected 15.05 numbers, or r4 stayed as `.apk-new` (issue 5). Install init **r5**. Do **not** `echo 0` / `echo 14` |
 | No `/dev/pcf857x` | `eventTest` still fails after GPIO (15.05 custom node; not in this kernel yet) |
 | Empty JSON, file exists | 1201 is fixed. Fields wait on I2C + daemon + (OTDR emu for emu keys) |
 
@@ -136,18 +136,18 @@ logread | grep -i xmfh
 
 Do **not** rebuild firmware until step B. Do **not** invent a musl `otdr_emu`.
 
-### A. Init r4 + GPIO on the running board (kernel 6.12 numbers)
+### A. Init r5 + GPIO on the running board (kernel 6.12 numbers)
 
-Install **r4** (exports SoC 0/2/14/17 as sysfs **512/514/526/529**). Full write-up: [troubleshooting issue 4](./ossdn-test-troubleshooting.md#issue-4--kernel-612-gpio-sysfs-uses-chip-base-512-invalid-gpio-01417).
+Install **r6** (GPIO **512+N**, pulse GPIO0 **before** `hwrev`, log `/dev/i2c-0`). Board already proved r5 numbering — [issue 6](./ossdn-test-troubleshooting.md#issue-6--gpio-512-works-remaining-codes-are-i2c-mraa--missing-power-daemon).
 
 ```
-linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r4.apk
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r6.apk
 linkit/bin/packages/mipsel_24kc/mypackages/libhweventcallback-1.0-r2.apk
 linkit/bin/packages/mipsel_24kc/mypackages/libotdrinterface-1.0-r2.apk
 ```
 
 ```sh
-apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r4.apk
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r6.apk
 apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libhweventcallback-1.0-r2.apk
 apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libotdrinterface-1.0-r2.apk
 /etc/init.d/xmfh-init-script start

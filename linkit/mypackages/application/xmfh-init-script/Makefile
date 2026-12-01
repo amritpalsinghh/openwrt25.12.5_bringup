@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xmfh-init-script
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=4
+PKG_RELEASE:=7
 
 PKG_LICENSE:=GPL-2.0-only
 
@@ -20,6 +20,7 @@ define Package/xmfh-init-script/description
   Runtime: /bin/ossdn-test (package ossdntest). Missing 15.05 companions
   (otdr_emu, gaugeSet, wifiwait) are skipped so this still completes.
   GPIO 0/2/14/17 use gpiochip base + SoC line (kernel 6.12: 512+N).
+  Boot body is /usr/lib/xmfh/xmfh-boot (not an /etc conffile).
 endef
 
 define Build/Prepare
@@ -38,13 +39,28 @@ define Package/xmfh-init-script/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/xmfh-init-script $(1)/etc/init.d/
 	$(INSTALL_DIR) $(1)/usr/lib/xmfh
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/xmfh-boot $(1)/usr/lib/xmfh/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wifiwait.sh $(1)/usr/lib/xmfh/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/imageflash.sh $(1)/usr/lib/xmfh/
+endef
+
+# apk keeps modified /etc files as .apk-new. Delete the live init script
+# before extract so the wrapper is installed on the real path, then
+# default_postinst starts the new GPIO-aware boot body.
+define Package/xmfh-init-script/preinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] && exit 0
+rm -f /etc/init.d/xmfh-init-script /etc/init.d/xmfh-init-script.apk-new
+exit 0
 endef
 
 define Package/xmfh-init-script/postinst
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
+if [ -f /etc/init.d/xmfh-init-script.apk-new ]; then
+	mv -f /etc/init.d/xmfh-init-script.apk-new /etc/init.d/xmfh-init-script
+fi
+chmod 755 /etc/init.d/xmfh-init-script /usr/lib/xmfh/xmfh-boot 2>/dev/null || true
 /etc/init.d/xmfh-init-script enable
 exit 0
 endef

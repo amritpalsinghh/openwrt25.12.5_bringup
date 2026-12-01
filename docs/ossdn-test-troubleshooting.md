@@ -354,7 +354,7 @@ Do **not** change `ossdn_test.c`.
 APKs are **built**. Copy to the board (USB stick / SCP) and install in this order — details in [slave / peripherals](./ossdn-test-slave-peripherals.md):
 
 1. `kmod-i2c-core-6.12.94-r1.apk` then `kmod-i2c-mt7628-6.12.94-r1.apk` (from `linkit/bin/targets/ramips/mt76x8/packages/`). Confirm `/dev/i2c-0`.
-2. `xmfh-init-script-1.0.0-r4.apk` then `/etc/init.d/xmfh-init-script start` (SoC GPIO 0/2/14/17 as sysfs **512+N** — issue 4).
+2. `xmfh-init-script-1.0.0-r6.apk` then `/etc/init.d/xmfh-init-script start` (GPIO **512+N**, GPIO0 before hwrev — issues 4–6).
 3. `powermgt-daemon-1.0.0-r1.apk` then start `/etc/init.d/powermgt_daemon`. Confirm `/tmp/powermgt_daemon`.
 4. `ossdn-test boottimeproductinfo` then re-run the CLIs that failed.
 
@@ -370,7 +370,7 @@ After I2C is in the **running** image: `/dev/i2c-0` exists; battery / diag / LED
 
 ## Issue 4 — kernel 6.12 GPIO sysfs uses chip base 512 (`invalid GPIO 0/14/17`)
 
-**Status:** fixed in tree 1 December 2026 (`xmfh-init-script` **r4** + lib path helpers). Install the new APKs on the board; do **not** change `ossdn_test.c`.  
+**Status:** GPIO offset is in the package (**r4** logic, **r5** packaging). r4 apk did **not** replace the live init script — see **issue 5**. Do **not** change `ossdn_test.c`.  
 **Date:** 1 December 2026
 
 This is why init still failed **after** the new image and I2C kmods: sysfs GPIO is present, but the **numbers** 15.05 used are no longer valid.
@@ -469,13 +469,13 @@ Libraries read `/tmp/xmfh_gpio_base` first, else `gpiochip512/base`, else `0`.
 After compiling the three packages (see below), copy APKs to USB/SCP:
 
 ```
-linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r4.apk
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r5.apk
 linkit/bin/packages/mipsel_24kc/mypackages/libhweventcallback-1.0-r2.apk
 linkit/bin/packages/mipsel_24kc/mypackages/libotdrinterface-1.0-r2.apk
 ```
 
 ```sh
-apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r4.apk
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r5.apk
 apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libhweventcallback-1.0-r2.apk
 apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/libotdrinterface-1.0-r2.apk
 /etc/init.d/xmfh-init-script start
@@ -515,6 +515,307 @@ make package/xmfh-init-script/compile V=s
 make package/HwEventCallback/compile V=s
 make package/otdrinterface/compile V=s
 ```
+
+---
+
+## Issue 5 — apk left r4 as `.apk-new`; live init script still exports GPIO 0/14/17
+
+**Status:** fixed in tree 1 December 2026 (`xmfh-init-script` **r5**).  
+**Date:** 1 December 2026
+
+### 5.1 Symptom (after installing r4 from USB)
+
+```
+apk ... xmfh-init-script-1.0.0-r4.apk
+  (1/1) Upgrading xmfh-init-script (1.0.0-r3 -> 1.0.0-r4)
+  Installing file to etc/init.d/xmfh-init-script.apk-new
+
+/etc/init.d/xmfh-init-script start
+  export_store: invalid GPIO 0
+  /etc/rc.common: line 35: can't create /sys/class/gpio/gpio0/direction
+  ...
+cat /tmp/xmfh_gpio_base
+  cat: can't open '/tmp/xmfh_gpio_base': No such file or directory
+ls -d /sys/class/gpio/gpio512 ...
+  No such file or directory
+```
+
+Package manager said **r4**. The running script was still the **old** one (line 35 = `gpio0/direction`, no `/tmp/xmfh_gpio_base`). That file is only written by the r4 GPIO-base code.
+
+### 5.2 Cause
+
+apk treats files under `/etc/` as config. If the on-board `/etc/init.d/xmfh-init-script` differs from the package (it does — every GPIO edit), the new file is installed as:
+
+```
+/etc/init.d/xmfh-init-script.apk-new
+```
+
+and the live path is left unchanged. `default_postinst` then **starts** that old script, so you still see `invalid GPIO 0`. `libhweventcallback` r2 / `libotdrinterface` r2 **did** replace (they live under `/usr/lib`, not `/etc`).
+
+This is the same class of bug as init **r1** running `imageflash` because helpers sat in `/etc/init.d/`.
+
+### 5.3 Immediate workaround (r4 already on the stick)
+
+```sh
+ls -l /etc/init.d/xmfh-init-script*
+# expect: xmfh-init-script  and  xmfh-init-script.apk-new
+
+mv -f /etc/init.d/xmfh-init-script.apk-new /etc/init.d/xmfh-init-script
+chmod 755 /etc/init.d/xmfh-init-script
+grep XMFH_GPIO_BASE /etc/init.d/xmfh-init-script
+/etc/init.d/xmfh-init-script start
+cat /tmp/xmfh_gpio_base
+# expect 512
+ls -d /sys/class/gpio/gpio512 /sys/class/gpio/gpio514 /sys/class/gpio/gpio526 /sys/class/gpio/gpio529
+```
+
+### 5.4 Files changed in r5 (so this does not happen again)
+
+| File | Why |
+| --- | --- |
+| `files/xmfh-boot` | Full START=99 body (GPIO **512+N**). Installed to **`/usr/lib/xmfh/xmfh-boot`**. apk always overwrites `/usr/lib`. |
+| `files/xmfh-init-script` | Thin wrapper: `start()` runs `/usr/lib/xmfh/xmfh-boot start`. |
+| `Makefile` | `PKG_RELEASE` **4 → 5**. `preinst` deletes the live `/etc/init.d/xmfh-init-script` so apk extracts onto the real path instead of `.apk-new`. `postinst` still `mv`s `.apk-new` if it appears. |
+
+`ossdn_test.c` unchanged. Libs r2 unchanged.
+
+### 5.5 Install r5
+
+```
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r5.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/xmfh-init-script-1.0.0-r5.apk
+ls -l /usr/lib/xmfh/xmfh-boot /etc/init.d/xmfh-init-script
+grep XMFH_GPIO_BASE /usr/lib/xmfh/xmfh-boot
+/etc/init.d/xmfh-init-script start
+cat /tmp/xmfh_gpio_base
+# expect 512 and console: SoC GPIO 0 -> sysfs gpio512
+```
+
+If apk `post-upgrade` still prints `invalid GPIO 0` **during** the upgrade, that is the old script starting before `preinst` finishes — run `start` once more after apk returns OK.
+
+### 5.6 Verify
+
+| Check | Pass |
+| --- | --- |
+| `apk info xmfh-init-script` | `1.0.0-r5` |
+| `head /etc/init.d/xmfh-init-script` | wrapper mentioning `/usr/lib/xmfh/xmfh-boot` |
+| `/tmp/xmfh_gpio_base` | `512` |
+| `ls /sys/class/gpio/gpio512` | directory exists |
+| kernel | no new `invalid GPIO 0` after the post-apk `start` |
+
+**1028** / `pwrmgt_daemonstchk not installed` stay until `powermgt-daemon` is installed (issue 3).
+
+---
+
+## Issue 6 — GPIO 512 works; remaining codes are I2C mraa + missing power daemon
+
+**Status:** GPIO path (issues 4–5) **verified on the board** 1 December 2026. Remaining errors are a different stack. Init **r6** pulses GPIO0 *before* `hwrev` and logs `/dev/i2c-0`. Do **not** change `ossdn_test.c`.  
+**Date:** 1 December 2026
+
+### 6.1 What the r5 log actually proved (pass)
+
+```
+xmfh-init: gpiochip bank0 base=512
+xmfh-init: SoC GPIO 0 -> sysfs gpio512 (base=512)
+xmfh-init: SoC GPIO 14 -> sysfs gpio526 (base=512)
+xmfh-init: SoC GPIO 2 -> sysfs gpio514 (base=512)
+xmfh-init: SoC GPIO 17 -> sysfs gpio529 (base=512)
+cat /tmp/xmfh_gpio_base   → 512
+```
+
+No `invalid GPIO 0/14/17`. apk installed r5 (not `.apk-new`). `grep XMFH_GPIO_BASE` showing `XMFH_GPIO_BASE=0` is the **default** at the top of `xmfh-boot`; `start()` overwrites it with 512. That line is not a bug.
+
+### 6.2 What is still failing, and what each code really is
+
+| Console | Code | Real meaning |
+| --- | --- | --- |
+| EEPROM Hardware Revision Failed | **2103** | `getEEPROMHardRev()` **rewrites every** `EEPROMPageRead` failure to 2103. So this is **not** proof of a successful I2C open. It can be `mraa_i2c_init(0)==NULL` (**2100**), NACK (**2104**), or a real read fail. |
+| PwrMgtMCU Slave Device | **2251** | `FreescaleInit()`: `mraa_i2c_init(0)` returned **NULL** |
+| Optical Switch Enable Failed | **1720** | `set_bits()`: `mraa_i2c_init(0)` returned **NULL** |
+| Failed to Initialize Error | **1801** | `LEDInit()`: `mraa_i2c_init` NULL |
+| BatteryAPIInit | **1701** | `mraa_i2c_init(0)` NULL |
+| Failed to set the Address | (battery follow-on) | no I2C context |
+| Health Check Bit Sign: 0 0 0 0 0 0 0 0 | — | every I2C peripheral failed |
+| Boottime Productinfo error | **1740** | `GetADCVcc()`: `mraa_i2c_init(0)` NULL (`ADC_INIT_ERROR`) |
+| empty product JSON | — | writers never filled slaves |
+| OTDR Power off failed | **1028** | `OtdrInterfaceInit` needs UART **and** `/tmp/powermgt_daemon` |
+| `pwrmgt_daemonstchk not installed` | — | `powermgt-daemon` APK still not on the board |
+
+r5 still ran **`hwrev` before GPIO0**. On 15.05, `gpio0` already existed so EEPROM could be live. On 6.12 the slave-enable pin is not driven until we export **512**. That order is wrong for this kernel.
+
+### 6.3 Two remaining stacks (do not mix)
+
+```
+A. mraa I2C bus 0   → 2103 / 2251 / 1720 / 1801 / 1701 / 1740
+   needs: /dev/i2c-0  +  GPIO0 high (gpio512)  +  ACK from 0x56 / 0x21 / …
+
+B. powermgt-daemon   → 1028  and  pwrmgt_daemonstchk skip
+   APK: linkit/bin/packages/mipsel_24kc/mypackages/powermgt-daemon-1.0.0-r1.apk
+```
+
+### 6.4 Files changed in r6
+
+| File | Why |
+| --- | --- |
+| `files/xmfh-boot` | Pulse SoC GPIO 0 **before** `hwrev`; `sleep 1`; print whether `/dev/i2c-0` exists |
+| `Makefile` | `PKG_RELEASE` **5 → 6** |
+
+No C changes. `ossdn_test.c` unchanged (still maps all EEPROM fails to 2103).
+
+### 6.5 Install r6 + power daemon
+
+```
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r6.apk
+linkit/bin/packages/mipsel_24kc/mypackages/powermgt-daemon-1.0.0-r1.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/GPIO/xmfh-init-script-1.0.0-r6.apk
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/GPIO/powermgt-daemon-1.0.0-r1.apk
+/etc/init.d/powermgt_daemon enable
+/etc/init.d/powermgt_daemon start
+ls -l /tmp/powermgt_daemon
+/etc/init.d/xmfh-init-script start
+```
+
+Expect console: `SoC GPIO 0 -> sysfs gpio512` **then** either `xmfh-init: /dev/i2c-0 present` or `MISSING`, **then** `hwrev`.
+
+### 6.6 Classify on the board (run these)
+
+```sh
+ls -l /dev/i2c-0
+ls /sys/class/i2c-dev
+lsmod | grep -E 'i2c_dev|i2c_mt762'
+cat /sys/class/gpio/gpio512/value
+ls -l /tmp/powermgt_daemon
+```
+
+| Result | Next |
+| --- | --- |
+| No `/dev/i2c-0` | I2C kmod not in this **running** kernel. Image has `kmod-i2c-core` + `kmod-i2c-mt7628` selected `=y` in bringup `.config`; this flash may predate that. Need those kmods in the image (sysupgrade) or matching kmod APKs. |
+| `/dev/i2c-0` exists, still 2251/1701 | mraa opened the adapter? Unlikely if 2251 is init NULL. Check `logread` / `dmesg \| grep -i i2c`. GPIO512 should be **1**. |
+| `/dev/i2c-0` + gpio512=1, 2103 but **not** 2251 | I2C open works; EEPROM 0x56 NACK. Hardware / still-reset slave. |
+| `/tmp/powermgt_daemon` missing | 1028 until daemon is running |
+
+---
+
+## Issue 7 — `/dev/i2c-0` exists but `mraa_i2c_init(0)` is still NULL (no `/dev/mem`)
+
+**Status:** GPIO + I2C node + power socket **verified**. 1028 is gone (`OTDR Powered off.`). Remaining 2103/2251/1720/1801/1701/1740 are libmraa, not missing `/dev/i2c-0`.  
+**Date:** 1 December 2026
+
+### 7.1 What r6 + daemon proved
+
+```
+xmfh-init: SoC GPIO 0 -> sysfs gpio512
+xmfh-init: /dev/i2c-0 present
+ls -l /dev/i2c-0     → crw------- 89,0
+ls -l /tmp/powermgt_daemon  → srwxr-xr-x  (Unix socket)
+OTDR Powered off.    → 1028 gone
+```
+
+`/etc/init.d/powermgt_daemon enable` printing `Usage: ... {start|stop}` is expected: that script is **not** `rc.common`. `start` is the right command. The binary is running (socket exists).
+
+### 7.2 Cause
+
+libmraa 2.2.0 `mtk_common()` (LinkIt) **opens `/dev/mem`** and mmaps GPIOMODE before it will even describe I2C bus 0. If that mmap fails, `mraa_mtk_linkit()` returns NULL → platform is `Unknown` with **zero I2C buses** → `mraa_i2c_init(0)` is NULL.
+
+This kernel has **`CONFIG_DEVMEM is not set`**. There is no `/dev/mem`. 15.05 had it.
+
+I2C pins are already muxed in DTS (`&i2c { status = "okay"; pinctrl-0 = <&i2c_pins>; }`). mraa does **not** need `/dev/mem` to `open("/dev/i2c-0")`.
+
+2103 is still a masked code (`getEEPROMHardRev` rewrites every EEPROM fail to 2103), including mraa init 2100.
+
+### 7.3 Files changed
+
+| File | Why |
+| --- | --- |
+| `feeds/packages/libs/libmraa/patches/040-linkit-i2c-without-devmem.patch` | If `/dev/mem` mmap fails, still build the LinkIt board with I2C bus 0. Pinmux mmap becomes a no-op. |
+| `feeds/packages/libs/libmraa/Makefile` | `PKG_RELEASE` **4 → 5** |
+
+Do **not** enable `CONFIG_DEVMEM` (that needs a full kernel/firmware rebuild). Do **not** change `ossdn_test.c`.
+
+### 7.4 Install patched libmraa (overlay; libs are `=y` in squashfs)
+
+```
+linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r5.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/GPIO/libmraa-2.2.0-r5.apk
+ls -l /dev/mem /dev/i2c-0
+/etc/init.d/xmfh-init-script start
+logread | grep -i mraa | tail
+```
+
+Expect: no 2251/1701/1801 if mraa can open `/dev/i2c-0`. 2103 remaining after that would be a real EEPROM NACK (slave 0x56).
+
+`otdr_emu` / `gaugeSet` still skipped.
+
+---
+
+## Issue 8 — libmraa opens I2C; every slave **NACKs** (2751 / 1786 / 1813 / 1718 / 1743)
+
+**Status:** issue 7 **verified** on the board (libmraa 2.2.0-r5). Init errors 2251/1720/1801/1701/1740 are **gone**. New codes are NACK/read after a successful bus open.  
+**Date:** 1 December 2026
+
+### 8.1 What changed vs r4-era log (this is progress)
+
+| Before libmraa r5 | After r5 | Meaning |
+| --- | --- | --- |
+| 2251 `FSCALE_INIT` (mraa_i2c_init NULL) | **2751** `DEVICE_I2C_NACK_ERROR` | Freescale init **worked**; slave 0x21 **NACKed** the transfer |
+| 1720 `OP_SW_INIT` | **1786** `OP_NACK_ERROR` | optical-switch I2C open **worked**; NACK |
+| 1801 `LED_INIT` | **1813** `LED_NACK_ERROR` | `LEDInit` **worked**; `LEDEnableController` NACK |
+| 1701 `BATTERYAPI_INIT` | **1718** `BATTERYAPI_NACK_ERROR` | battery init **worked**; charge-cycle / charger-temp NACK |
+| 1740 `ADC_INIT` | **1743** `ADC_READ_WORD_ERROR` | ADC init **worked**; word read failed |
+| 2103 EEPROM | 2103 still | `getEEPROMHardRev` still **rewrites** every fail (including **2104** NACK) to 2103 |
+| 1028 OTDR | **OTDR Powered off.** | still good |
+
+GPIO 512+N, `/dev/i2c-0`, and `/tmp/powermgt_daemon` remain good.
+
+### 8.2 Cause
+
+Software can **open** `/dev/i2c-0` and set a 7-bit address. Nothing on the wire **ACKs**. Typical reasons, in order:
+
+1. **Slaves held in reset / unpowered** — SoC GPIO0 (sysfs **gpio512**) is the 15.05 slave-enable pulse. Confirm `gpio512/value` is **1** after init.
+2. **I2C pins not in I2C mode** — 15.05 libmraa remuxed GPIO4/5 via `/dev/mem`. This kernel has no `/dev/mem`; DTS `&i2c { pinctrl-0 = <&i2c_pins>; }` must hold. If pinctrl did not apply, SDA floats and every address NACKs.
+3. Real empty bus / disconnected packed-unit harness (less likely if this unit worked on 15.05).
+
+Do **not** change `ossdn_test.c`. Do **not** enable `CONFIG_DEVMEM` unless you ask for a kernel rebuild.
+
+### 8.3 Files (init r7, diagnostics only)
+
+| File | Why |
+| --- | --- |
+| `xmfh-boot` | After GPIO0 pulse: `sleep 2`; print `gpio512` value (expect **1**) |
+| `xmfh-init-script` Makefile | `PKG_RELEASE` **6 → 7** |
+
+### 8.4 Install r7 and classify on the board
+
+```
+linkit/bin/packages/mipsel_24kc/mypackages/xmfh-init-script-1.0.0-r7.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall /mnt/usb/GPIO/xmfh-init-script-1.0.0-r7.apk
+/etc/init.d/xmfh-init-script start
+cat /sys/class/gpio/gpio512/value
+# expect 1
+
+# pinmux: I2C should own GPIO4/5
+ls /sys/kernel/debug/pinctrl 2>/dev/null
+cat /sys/kernel/debug/pinctrl/*/pinmux-pins 2>/dev/null | grep -iE 'i2c|gpio4|gpio5'
+dmesg | grep -i i2c | tail
+```
+
+| Result | Next |
+| --- | --- |
+| gpio512 is **0** | enable pulse did not stick; re-run `echo 1 > /sys/class/gpio/gpio512/value` then `ossdn-test hwrev` |
+| gpio512 is **1**, pinmux not i2c | kernel pinctrl did not mux GPIO4/5 — that needs a DTS/pinctrl fix (ask; may need a new image) |
+| gpio512 is **1**, pinmux is i2c, still 2751/1718 | slaves still NACK: power/harness/address. Same 15.05 addresses (EEPROM **0x56**, Freescale **0x21**) |
 
 ---
 

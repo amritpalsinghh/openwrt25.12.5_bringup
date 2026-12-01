@@ -1,6 +1,6 @@
 # Cursor understanding — XMF-H OpenWrt (do not rediscover)
 
-**Last updated:** 1 December 2026 (init r4 GPIO sysfs **base+N**; HwEventCallback + otdr_interface paths; issue 4)  
+**Last updated:** 1 December 2026 (libmraa r5 **opens I2C**; remaining codes are **NACK** 2751/1786/1813/1718 / issue 8)  
 **Read this first** in every session. Do not scan `openwrt15.05/staging_dir` or `build_dir`. Do not re-derive Makefile rules from scratch.
 
 Longer docs (only open if the task needs them):
@@ -146,7 +146,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 
 ### Product behaviour kept from 15.05
 
-- `xmfh-init-script` START=99: `ossdn-test hwrev/sw3_check/IO_EXP2/fslslavechk/op_sw_en/led/boottimeproductinfo/power_off_otdr`; GPIO sysfs SoC 0/2/14/17 as **gpiochip base + N** (6.12 mt7688 bank0 base **512** → 512/514/526/529); starts `pwrmgt_daemonstchk`, `otdr_emu`, `gaugeSet enable4`, `wifiwait.sh`, `imageflash.sh`. `PKG_RELEASE:=4`.
+- `xmfh-init-script` START=99: wrapper `/etc/init.d/xmfh-init-script` → `/usr/lib/xmfh/xmfh-boot`. GPIO sysfs SoC 0/2/14/17 as **gpiochip base + N** (6.12: 512/514/526/529). r6: GPIO0 pulse **before** `hwrev`. `PKG_RELEASE:=6`. 2103 from `getEEPROMHardRev` masks all EEPROMPageRead errors including mraa init 2100.
 - `wifiwait.sh`: wait 60s for `/tmp/_wifiStart` then `wifi up radio0`
 - `linkit` init: copy `/www/index_7688.html` → `/www/index.html`; delay Wi-Fi
 - SSID `XMF-H_<MAC>` unless U-Boot `wifi_ssid`
@@ -185,7 +185,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 
 ## 8. Next work (when asked)
 
-0. Bringup tree is `openwrt25.12.5_bringup`. **Phase 4** peripherals: `xmfh-init-script` **r4** (SoC GPIO 0/2/14/17 → sysfs **512/514/526/529** on kernel 6.12), `libhweventcallback` r2 + `libotdrinterface` r2 (same offset), `powermgt-daemon=m` APK, I2C kmod APKs (`kmod-i2c-core` `kmod-i2c-mt7628`, kernel 6.12.94). **Install r4 + lib APKs on the board** (see `docs/ossdn-test-troubleshooting.md` issue 4). `echo 0/14/17` is invalid; user-proven working exports are 514/526/529. Full sysupgrade only if kmod apk rejects kernel version. Network left as user reset. Do not `make` firmware unless asked. `otdr_emu` still blocked. `pwrmgt_daemonstchk` still missing until daemon APK is installed.
+0. Bringup tree is `openwrt25.12.5_bringup`. GPIO 512, `/dev/i2c-0`, powermgt socket, libmraa r5 **verified**. 1028 gone. Init 2251/1701/1801 **gone** — now **NACK** 2751/1786/1813/1718/1743 (issue 8). Confirm gpio512=1 and I2C pinmux GPIO4/5. Do not enable DEVMEM / rebuild firmware unless asked. `otdr_emu` still blocked.
    Scratch `.gitignore`: **track** OpenWrt source (`include/`, `package/`, `target/`, `tools/`, `toolchain/`, `config/`, `.config`). **Ignore** `bin/`, `build_dir/`, `dl/`, `staging_dir/`, `tmp/`, `feeds/`, `*.log`, `*.pem`, `.config.old`, `scripts/config/*.o`. Do not use `*config*` / `*makefile*` / `*.json` globs. `setup.sh` writes that same ignore file. `dl/` was untracked with `git rm --cached` (not committed until asked).
 1. Old tree: `cd openwrt25_12_5 && make -j$(nproc)` then flash new sysupgrade (`sysupgrade -n`, console 57600).
 2. Optionally `CONFIG_PACKAGE_libmraa-python3=y`.
