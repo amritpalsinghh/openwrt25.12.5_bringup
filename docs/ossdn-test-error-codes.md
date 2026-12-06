@@ -20,7 +20,7 @@ Same CLI, different **layer**. Fix the layer, not the feature.
 | GPIO sysfs / pin map | **1725, 1726, 1727**; `invalid GPIO 0/14/17` | Kernel 6.12 uses **512+N** | init **r8**; libi2cinterface **r2** |
 | Missing power socket | **1028, 1253** | OTDR/OCM init needs `/tmp/powermgt_daemon` | `powermgt-daemon` **start** (not `enable`) |
 | Bus open, slave NACK | **1718, 1757, 1786, 1813, 2104, 2751** | Adapter OK; chip did not ACK | gpio512=1, pinmux i2c, harness (issue 8) |
-| Write/read path (not NACK) | **1810**, **2710–2716** | SMBus vs raw I2C, length, CRC | libmraa **r6** + libledinterface **r2** |
+| Write/read path (not NACK) | **1810**, **2710–2716** | SMBus vs I2C_RDWR, length, CRC | libmraa **r7** + libledinterface **r2** |
 | Masked code | **2103**, sometimes **1810** | Library rewrites a more specific fail | see those rows |
 
 **Depends on (shared):**
@@ -29,7 +29,7 @@ Same CLI, different **layer**. Fix the layer, not the feature.
 | --- | --- | --- |
 | GPIO | sysfs **512+N**; gpio0 (512) high for slaves | `xmfh-init-script` **r8** |
 | I2C adapter | `/dev/i2c-0` | `kmod-i2c-core` + `kmod-i2c-mt7628` **in the running kernel** |
-| mraa bus 0 | adapter + no `/dev/mem` required | `libmraa-2.2.0-r6` (patch 040) |
+| mraa bus 0 | adapter + no `/dev/mem` required | `libmraa-2.2.0-r7` (patch 040 + 041 I2C_RDWR) |
 | Freescale 0x21 / LED / battery | mraa + GPIO0 | same + electrical ACK |
 | OTDR | `ttyS0` + `/tmp/powermgt_daemon` | `powermgt-daemon` r1 |
 | OCM | `ttyS1` + same socket | same |
@@ -177,7 +177,7 @@ CLI: `ossdn-test led` · `mirror`
 | **1805** | `LED_INVALID_ID_ERROR` | bad LED id | CLI | Usage. |
 | **1806** | `LED_READ_RESP_ERROR` | bad response | MCU | — |
 | **1807–1809** | RGB out of range | 0–255 | CLI | — |
-| **1810** | `LED_WRITE_ERROR` | write failed **not** classified as NACK | libmraa **r6** raw write; libledinterface **r2**; `i2c_uC_comm` | Issue 9. After r6/r2, leftover 1810 is CRC/length — check `/var/log/LED.log`. |
+| **1810** | `LED_WRITE_ERROR` | write failed **not** classified as NACK | libmraa **r7** `I2C_RDWR` (not SMBus, not `write()`); libledinterface **r2** | Issues 9 then **12**. After r7 leftover 1810 is CRC/length — `/var/log/LED.log`. |
 | **1811** | `LED_FREQUENCY_ERROR` | freq set | mraa | r6. |
 | **1812** | `LED_READ_ERROR` | read fail | bus | — |
 | **1813** | `LED_NACK_ERROR` | NACK on enable/PWM | 0x21 / 0x2b | Issue 8. |
@@ -334,7 +334,7 @@ What actually printed during issues 1–11, and the package that clears it:
 | PwrMgtMCU Slave Device | 2251 → 2751 | libmraa r6 then issue 8 |
 | Optical Switch Enable Failed | 1720 → 1786 | same |
 | Failed to Initialize Error (LED) | 1801 → 1813 | same |
-| LED brightness / enable | 1810 | libmraa r6 + libledinterface r2 |
+| LED brightness / enable | 1810 | libmraa **r7** + libledinterface r2 |
 | BatteryAPIInit | 1701 → 1718 | same I2C stack |
 | Boottime Productinfo (ADC) | 1740 → 1743 | same |
 | OTDR Init / Power off | 1028 | powermgt-daemon **start** |

@@ -1,6 +1,6 @@
 # Cursor understanding — XMF-H OpenWrt (do not rediscover)
 
-**Last updated:** 7 December 2026 (`ossdn-test-daemons.md` — powermgt-daemon / watchdog / boot init)  
+**Last updated:** 7 December 2026 (LED 1810 still: libmraa **r7** I2C_RDWR, issue 12)  
 **Read this first** in every session. Do not scan `openwrt15.05/staging_dir` or `build_dir`. Do not re-derive Makefile rules from scratch.
 
 Longer docs (only open if the task needs them):
@@ -190,7 +190,7 @@ Workspace root `/home/amrit/XMF_H/openwrt` holds both trees. After a folder rena
 
 ## 8. Next work (when asked)
 
-0. Bringup tree is `openwrt25.12.5_bringup`. GPIO 512, `/dev/i2c-0`, powermgt socket **verified**. libmraa **r6** + libledinterface **r2** compiled for LED **1810** (issue 9) — install on board, `ossdn-test led 1`. libi2cinterface **r2** compiled for OSA **1725** (issue 10) — install, `ossdn-test osa_cal`. xmfh-init-script **r8** compiled for productinfo **Firmware Ver** (issue 11) — install, append banner, `ossdn-test boottimeproductinfo`. Issue 8 NACK of other slaves still open. `otdr_emu` still blocked (Emulator Ver stays empty). Do not enable DEVMEM / rebuild firmware unless asked.
+0. Bringup tree is `openwrt25.12.5_bringup`. GPIO 512, `/dev/i2c-0`, powermgt socket **verified**. LED **1810** after r6: libmraa **r7** (`I2C_RDWR` like 15.05) compiled (issue 12) — install `libmraa-2.2.0-r7.apk` + libledinterface **r2**, `ossdn-test led 1`. libi2cinterface **r2** compiled for OSA **1725** (issue 10) — install, `ossdn-test osa_cal`. xmfh-init-script **r8** compiled for productinfo **Firmware Ver** (issue 11) — install, append banner, `ossdn-test boottimeproductinfo`. Issue 8 NACK of other slaves still open. `otdr_emu` still blocked (Emulator Ver stays empty). Do not enable DEVMEM / rebuild firmware unless asked.
    Scratch `.gitignore`: **track** OpenWrt source (`include/`, `package/`, `target/`, `tools/`, `toolchain/`, `config/`, `.config`). **Ignore** `bin/`, `build_dir/`, `dl/`, `staging_dir/`, `tmp/`, `feeds/`, `*.log`, `*.pem`, `.config.old`, `scripts/config/*.o`. Do not use `*config*` / `*makefile*` / `*.json` globs. `setup.sh` writes that same ignore file. `dl/` was untracked with `git rm --cached` (not committed until asked).
 1. Old tree: `cd openwrt25_12_5 && make -j$(nproc)` then flash new sysupgrade (`sysupgrade -n`, console 57600).
 2. Optionally `CONFIG_PACKAGE_libmraa-python3=y`.

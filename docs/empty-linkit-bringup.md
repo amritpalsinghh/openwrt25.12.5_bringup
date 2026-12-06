@@ -48,7 +48,7 @@ After this document, a packed XMF-H LinkIt should be here:
 | GPIO | sysfs **512 / 514 / 526 / 529** (SoC 0 / 2 / 14 / 17); `/tmp/xmfh_gpio_base` = 512 |
 | I2C | `/dev/i2c-0`; mraa opens bus 0 without `/dev/mem` |
 | Power | `/tmp/powermgt_daemon` exists; `ossdn-test power_off_otdr` → `OTDR Powered off` |
-| LED | on/off + brightness path compiled (install libmraa **r6** + libledinterface **r2**) |
+| LED | on/off + brightness: install libmraa **r7** (`I2C_RDWR`) + libledinterface **r2** |
 | OSA | `osa_cal` inits OCM/OTDR/SFP; GPIO 37/3 via **549/515** (libi2cinterface **r2**) |
 | productinfo | JSON exists (not **1201**); Hardware Rev / Serial / Package can fill; **Firmware Ver** from banner `: v25.12.5` |
 | Still open | issue 8 electrical NACK of some slaves; **OTDR Emulator Ver** empty (`otdr_emu` blocked) |
@@ -133,7 +133,7 @@ GitHub: `amritpalsinghh/openwrt25.12.5_bringup.git`
 | --- | --- |
 | Sysupgrade | `linkit/bin/targets/ramips/mt76x8/openwrt-ramips-mt76x8-mediatek_linkit-smart-7688-squashfs-sysupgrade.bin` |
 | mypackages APKs | `linkit/bin/packages/mipsel_24kc/mypackages/` |
-| libmraa APK | `linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r6.apk` |
+| libmraa APK | `linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r7.apk` |
 | I2C / USB kmod APKs | `linkit/bin/targets/ramips/mt76x8/packages/` |
 
 ### 4.4 On the board (after install)
@@ -261,7 +261,7 @@ make package/otdrinterface/compile V=s
 make package/libmraa/compile V=s
 
 ls -l bin/packages/mipsel_24kc/mypackages/*.apk
-ls -l bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r6.apk
+ls -l bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r7.apk
 ```
 
 Expect at least:
@@ -271,7 +271,7 @@ Expect at least:
 | `ossdntest-1.0.0-r1.apk` | CLI (`=m`) |
 | `xmfh-init-script-1.0.0-r8.apk` | GPIO 512, banner `: v`, wait for daemon |
 | `powermgt-daemon-1.0.0-r1.apk` | `/tmp/powermgt_daemon` |
-| `libmraa-2.2.0-r6.apk` | patch 040 + 041 (no `/dev/mem`; raw I2C write) |
+| `libmraa-2.2.0-r7.apk` | patch 040 + 041 (no `/dev/mem`; raw I2C write) |
 | `libledinterface-1.0-r2.apk` | LED 1810 |
 | `libi2cinterface-1.0-r2.apk` | OSA GPIO 1725 |
 | `libhweventcallback-1.0-r2.apk` | gpio 512+14 / 512+2 |
@@ -366,7 +366,7 @@ cp bin/packages/mipsel_24kc/mypackages/libi2cinterface-1.0-r2.apk "$STICK/GPIO/"
 cp bin/packages/mipsel_24kc/mypackages/libledinterface-1.0-r2.apk "$STICK/GPIO/"
 cp bin/packages/mipsel_24kc/mypackages/libhweventcallback-1.0-r2.apk "$STICK/GPIO/"
 cp bin/packages/mipsel_24kc/mypackages/libotdrinterface-1.0-r2.apk "$STICK/GPIO/"
-cp bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r6.apk "$STICK/GPIO/"
+cp bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r7.apk "$STICK/GPIO/"
 
 sync
 umount "$STICK"
@@ -388,7 +388,7 @@ ls /mnt/usb/GPIO/
 
 ```bash
 scp linkit/bin/packages/mipsel_24kc/mypackages/*.apk \
-    linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r6.apk \
+    linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r7.apk \
     root@${BOARD}:/tmp/
 ```
 
@@ -407,7 +407,7 @@ apk --network=no add --allow-untrusted \
   ./ossdntest-1.0.0-r1.apk
 
 apk --network=no add --allow-untrusted --force-reinstall \
-  ./libmraa-2.2.0-r6.apk \
+  ./libmraa-2.2.0-r7.apk \
   ./libledinterface-1.0-r2.apk \
   ./libi2cinterface-1.0-r2.apk \
   ./libhweventcallback-1.0-r2.apk \
@@ -508,7 +508,7 @@ lsmod | grep -E 'i2c'
 dmesg | grep -i i2c | tail
 ```
 
-Init-NULL codes **2251 / 1720 / 1801 / 1701 / 1740** after `/dev/i2c-0` exists means **libmraa r5/r6 not installed** (mmap `/dev/mem`). Install `libmraa-2.2.0-r6.apk`.
+Init-NULL codes **2251 / 1720 / 1801 / 1701 / 1740** after `/dev/i2c-0` exists means **libmraa r5/r6 not installed** (mmap `/dev/mem`). Install `libmraa-2.2.0-r7.apk`.
 
 ### 12.3 CLI smoke
 
@@ -656,7 +656,7 @@ cd /mnt/usb/GPIO
 
 apk --network=no add --allow-untrusted ./ossdntest-1.0.0-r1.apk
 apk --network=no add --allow-untrusted --force-reinstall \
-  ./libmraa-2.2.0-r6.apk ./libledinterface-1.0-r2.apk \
+  ./libmraa-2.2.0-r7.apk ./libledinterface-1.0-r2.apk \
   ./libi2cinterface-1.0-r2.apk ./libhweventcallback-1.0-r2.apk \
   ./libotdrinterface-1.0-r2.apk
 apk --network=no add --allow-untrusted --force-reinstall \

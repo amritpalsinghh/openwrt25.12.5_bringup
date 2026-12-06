@@ -20,9 +20,10 @@ This is **not** the GCC 14 / musl compile list. Those edits are in [ossdn-test-s
 | [6](#issue-6--gpio-512-works-remaining-codes-are-i2c-mraa--missing-power-daemon) | GPIO OK; I2C + daemon | init **r6** + `powermgt-daemon` |
 | [7](#issue-7--devi2c-0-exists-but-mraa_i2c_init0-is-still-null-no-devmem) | mraa needs `/dev/mem` | libmraa **r5** patch 040 |
 | [8](#issue-8--libmraa-opens-i2c-every-slave-nacks-2751--1786--1813--1718--1743) | bus open, all slaves NACK | classified; gpio512 / pinmux |
-| [9](#issue-9--ossdn-test-led-onoff-works-brightness-fails-with-1810) | LED brightness **1810** | libmraa **r6** + libledinterface **r2** |
+| [9](#issue-9--ossdn-test-led-onoff-works-brightness-fails-with-1810) | LED brightness **1810** | first fix r6 `write()`; board still 1810 → issue 12 |
 | [10](#issue-10--ossdn-test-osa_cal-inits-ok-then-osacalibration-fails-1725) | OSA cal **1725** | libi2cinterface **r2** (`mraa_gpio_init_raw` 512+N) |
 | [11](#issue-11--ossdn-test-productinfo-json-present-but-version-keys-empty) | productinfo incomplete | init **r8** (`/etc/banner` `: v` + re-run writer) |
+| [12](#issue-12--ossdn-test-led-1-still-1810-on-enable-and-every-brightness) | LED **1810** after r6 (all colours) | libmraa **r7** `I2C_RDWR` like 15.05 |
 
 ---
 
@@ -1161,5 +1162,93 @@ Next boot: r8 appends the banner once and waits for the daemon before writing JS
 
 ---
 
+## Issue 12 — `ossdn-test led 1` still **1810** on enable and every brightness
+
+**Status:** fix compiled (`libmraa` **2.2.0-r7**). Install on the board and re-run `ossdn-test led 1`.  
+**Date:** 7 December 2026  
+**`ossdn_test.c`:** not changed.
+
+### 12.1 Symptom
+
+```
+ossdn-test led 1
+
+Failed to Enable the LED Controller Error <1810>
+LED :Turn on all LEDs white
+Failed to set LED Brightness Error <1810>
+… RED / BLUE / GREEN / YELLOW / off: same 1810 …
+LED :Turn battery LED YELLOW
+Failed to set LED Brightness Error <1810>
+LED :Turn power LED GREEN
+Failed to set LED Brightness Error <1810>
+LED :Turn power WIFI LED BLUE
+Failed to set LED Brightness Error <1810>
+LED :Turn ALM LED RED
+Failed to set LED Brightness Error <1810>
+```
+
+LED **init succeeded** (no **1801**). This is **not** the mixed log from issue 9 (there BAT / PWR / WIFI printed with no error). Now **every** PWM write, including those three, is **1810**.
+
+### 12.2 What the issue is
+
+**1810** is still `LED_WRITE_ERROR`: `device_write()` failed for a reason other than NACK **2751**. Enable writes LED chip **0x2b** through Freescale **0x21** (`0x00=0x40`, then `0x02=0x00`). Brightness writes 3-byte PWM to **0x18 / 0x15 / 0x12 / 0x0F**.
+
+Issue 9 already got the bus open and remapped NACK. The remaining fail is **how libmraa 2.2.0 sends the Freescale frame**.
+
+### 12.3 Why it happened
+
+15.05 `mraa_i2c_write` used **`ioctl(I2C_RDWR)`** with one `i2c_msg` (slave address **0x21** + the whole `[len][seq]['w'][0x2b][reg][data][crc]` payload).
+
+Issue 9 r6 replaced 2.2.0 SMBus `I2C_SMBUS_I2C_BLOCK_DATA` with a POSIX **`write()`** on `/dev/i2c-0`. That is **not** the 15.05 call. On kernel **6.12** mt7628:
+
+- `write()` depends on `I2C_SLAVE` and I2C_FUNC_I2C
+- SMBus block write (stock 2.2.0) could still complete some 9-byte PWM frames (BAT/PWR/WIFI looked OK)
+- `write()` of the same 7-byte enable / 9-byte PWM fails → **2710** `I2C_MRAA_WRITE_ERROR` → printed **1810**
+
+That is why the new log is **worse** than issue 9: r6 removed the SMBus path that partly worked, without matching 15.05 `I2C_RDWR`.
+
+Do **not** change `ossdn_test.c`. The CLI already calls `LEDEnableController` / `LEDBrightness`.
+
+### 12.4 What we changed (and why)
+
+| File | Why |
+| --- | --- |
+| `feeds/packages/libs/libmraa/patches/041-i2c-raw-write-read-like-15.05.patch` | `mraa_i2c_write` now **I2C_RDWR** like 15.05 libmraa 0.8.0; keep read returning **0** on error. `PKG_RELEASE` **6 → 7** |
+
+`libledinterface` **r2** is unchanged (retry / 100 kHz / NACK map). It needs **r7** underneath.
+
+### 12.5 Actions (install / rebuild)
+
+No firmware rebuild.
+
+```
+linkit/bin/packages/mipsel_24kc/packages/libmraa-2.2.0-r7.apk
+release/apk/libmraa-2.2.0-r7.apk
+```
+
+```sh
+apk --network=no add --allow-untrusted --force-reinstall \
+  /mnt/usb/GPIO/libmraa-2.2.0-r7.apk
+apk info libmraa
+ossdn-test led 1
+```
+
+Keep `libledinterface-1.0-r2.apk` if it is already installed. After r7, `apk info libmraa` must show **2.2.0-r7**.
+
+### 12.6 What should be good after the change
+
+| Before (this log) | After (expected) |
+| --- | --- |
+| Enable **1810** | `LED Controller Enabled` (or **1813** if 0x21/0x2b still NACKs) |
+| ALL colours **1810** | colour cycle with no brightness error |
+| BAT / PWR / WIFI / ALM **1810** | those four lines with no **1810** |
+| Visual: no PWM cycle | full brightness / colour sequence like 15.05 |
+
+If enable still fails: `cat /var/log/LED.log` — **1813** is issue 8 electrical; leftover **1810** is CRC/length — paste the raw `device_write` code from the log.
+
+`otdr_emu` / `gaugeSet` still skipped.
+
+---
+
 **OpenWrt:** v25.12.5 bringup  
-**Related:** [error codes](./ossdn-test-error-codes.md) · [ossdn-test.md §7](./ossdn-test.md#7-troubleshooting) · [test plan](./ossdn-test-testplan.md) · [slave / peripherals](./ossdn-test-slave-peripherals.md)
+**Related:** [error codes](./ossdn-test-error-codes.md) · [daemons](./ossdn-test-daemons.md) · [ossdn-test.md §7](./ossdn-test.md#7-troubleshooting) · [test plan](./ossdn-test-testplan.md) · [slave / peripherals](./ossdn-test-slave-peripherals.md)

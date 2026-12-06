@@ -55,7 +55,7 @@ I2C (`/dev/i2c-0`), GPIO sysfs, and UART (`ttyS0` / `ttyS1`) are **kernel nodes*
 | --- | --- | --- | --- |
 | `powermgt-daemon` | `linkit/mypackages/application/powermgt-daemon/` | `powermgt-daemon-1.0.0-r1.apk` | `/bin/powermgt-daemon`, `/etc/init.d/powermgt_daemon`, `/etc/pwrmgt_daemonstchk` |
 | `xmfh-init-script` | `linkit/mypackages/application/xmfh-init-script/` | `xmfh-init-script-1.0.0-r8.apk` | `/etc/init.d/xmfh-init-script`, `/usr/lib/xmfh/{xmfh-boot,wifiwait.sh,imageflash.sh,banner}` |
-| `libmraa` | packages feed + patches 040/041 | `libmraa-2.2.0-r6.apk` | I2C for the daemon (`PCF8575` **0x27**) |
+| `libmraa` | packages feed + patches 040/041 | `libmraa-2.2.0-r7.apk` | I2C for the daemon (`PCF8575` **0x27**) |
 | `liblog-maker` | feed library | built-in / APK | `/var/log/POWER.log` from the daemon |
 | `ossdntest` | `application/ossdn-test/` | CLI client | connects to the socket; **does not** start the daemon |
 
@@ -76,7 +76,7 @@ apk add --allow-untrusted /tmp/powermgt-daemon-1.0.0-r1.apk
 apk add --allow-untrusted /tmp/xmfh-init-script-1.0.0-r8.apk
 ```
 
-`powermgt-daemon` **DEPENDS** `libmraa`, `liblog-maker`, `libpthread`. Install libmraa **r6** first if I2C bus 0 would otherwise stay NULL.
+`powermgt-daemon` **DEPENDS** `libmraa`, `liblog-maker`, `libpthread`. Install libmraa **r7** first if I2C bus 0 would otherwise stay NULL.
 
 ---
 

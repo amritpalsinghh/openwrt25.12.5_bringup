@@ -41,7 +41,7 @@ Install **top to bottom**. Later APKs overlay `=y` copies that were baked into s
 | `/bin/ossdn-test` usage banner | `apk/ossdntest-*.apk` | `ossdn-test` |
 | GPIO 512+N, `/tmp/product_info.json`, banner `: v25.12.5` | `apk/xmfh-init-script-1.0.0-r8.apk` | `/etc/init.d/xmfh-init-script start` |
 | `/tmp/powermgt_daemon`, OTDR power-off (no **1028**) | `apk/powermgt-daemon-1.0.0-r1.apk` | `/etc/init.d/powermgt_daemon start` |
-| mraa opens `/dev/i2c-0` without `/dev/mem` (no **2251/1801/1701**) | `apk/libmraa-2.2.0-r6.apk` | `ossdn-test hwrev` / LED / battery |
+| mraa opens `/dev/i2c-0` without `/dev/mem` (no **2251/1801/1701**) | `apk/libmraa-2.2.0-r7.apk` | `ossdn-test hwrev` / LED / battery |
 | LED enable + brightness (no **1810**) | `libmraa` r6 **and** `apk/libledinterface-1.0-r2.apk` | `ossdn-test led 1` |
 | `osa_cal` GPIO 37/3 as 549/515 (no **1725**) | `apk/libi2cinterface-1.0-r2.apk` | `ossdn-test osa_cal` |
 | `eventTest` gpio14 as **526** | `apk/libhweventcallback-1.0-r2.apk` | `ossdn-test eventTest` |
@@ -74,8 +74,8 @@ U-Boot USB can load this `.bin` (rename `sysupgrade.bin` if needed). U-Boot **ca
 | `ossdntest-1.0.0-r1.apk` | `linkit/bin/packages/mipsel_24kc/mypackages/` | `linkit/mypackages/application/ossdn-test/` (`ossdn_test.c` **unchanged**) | `/bin/ossdn-test` | CLI usage; all `ossdn-test …` commands exist |
 | `xmfh-init-script-1.0.0-r8.apk` | same `mypackages/` | `linkit/mypackages/application/xmfh-init-script/` (`files/xmfh-boot`, `files/banner`, wrapper `files/xmfh-init-script`) | `/etc/init.d/xmfh-init-script` → `/usr/lib/xmfh/xmfh-boot`; banner snippet; GPIO **512+N**; wait for power socket; append `: v25.12.5` | Issues **1, 2, 4, 5, 6, 11**: JSON after boot, no imageflash, valid GPIO, Firmware Ver |
 | `powermgt-daemon-1.0.0-r1.apk` | same | `linkit/mypackages/application/powermgt-daemon/` (`files/src`, `files/config/powermgt_daemon`) | `/bin/powermgt-daemon`, `/etc/init.d/powermgt_daemon` (underscore, **not** rc.common), `/etc/pwrmgt_daemonstchk` | Issue **6**: socket `/tmp/powermgt_daemon`; **1028** gone; OCM/OTDR init can succeed |
-| `libmraa-2.2.0-r6.apk` | `linkit/bin/packages/mipsel_24kc/packages/` | packages feed `libmraa` 2.2.0 + `linkit/feeds/packages/libs/libmraa/patches/040-*.patch` `041-*.patch` (copies in `release/patches/`) | `libmraa.so`: mmap `/dev/mem` non-fatal; raw I2C `write()`; read 0 on error | Issues **7, 9**: I2C bus opens; LED brightness write path |
-| `libledinterface-1.0-r2.apk` | `mypackages/` | `linkit/mypackages/libraries/ledinterface/` + `libraries/crc/src/i2c_uC_comm.c` | LED 100 kHz, re-set 0x21, retry enable 5× | Issue **9**: `ossdn-test led 1` enable/brightness (with libmraa r6) |
+| `libmraa-2.2.0-r7.apk` | `linkit/bin/packages/mipsel_24kc/packages/` | packages feed `libmraa` 2.2.0 + `linkit/feeds/packages/libs/libmraa/patches/040-*.patch` `041-*.patch` (copies in `release/patches/`) | `libmraa.so`: mmap `/dev/mem` non-fatal; **I2C_RDWR** write like 15.05; read 0 on error | Issues **7, 9, 12**: I2C bus opens; LED brightness |
+| `libledinterface-1.0-r2.apk` | `mypackages/` | `linkit/mypackages/libraries/ledinterface/` + `libraries/crc/src/i2c_uC_comm.c` | LED 100 kHz, re-set 0x21, retry enable 5× | Issues **9, 12**: `ossdn-test led 1` (needs libmraa **r7**) |
 | `libi2cinterface-1.0-r2.apk` | `mypackages/` | `linkit/mypackages/libraries/i2cinterface/files/src/common_i2c_operation.c` (`OPSWGPIOWrite` → `mraa_gpio_init_raw`) | Optical-switch GPIO 3/37 → **515/549** | Issue **10**: `osa_cal` past **1725**; also EEPROM/productinfo writer in this lib |
 | `libhweventcallback-1.0-r2.apk` | `mypackages/` | `linkit/mypackages/libraries/hweventcallback/` | gpio **526** / **514** | Issue **4** for `eventTest` |
 | `libotdrinterface-1.0-r2.apk` | `mypackages/` | `linkit/mypackages/libraries/otdrinterface/` | gpio **529** UART switch | OTDR UART vs socket path |
@@ -113,7 +113,7 @@ These libs are **`=y` in `.config`**, so a current sysupgrade already has them. 
 
 ## 7. File map — patches (`patches/`)
 
-`linkit/feeds/` is gitignored. These two files are the bringup deltas on packages-feed libmraa **2.2.0**. They are **already built into** `apk/libmraa-2.2.0-r6.apk`. Copy them back to `linkit/feeds/packages/libs/libmraa/patches/` only if you rebuild libmraa.
+`linkit/feeds/` is gitignored. These two files are the bringup deltas on packages-feed libmraa **2.2.0**. They are **already built into** `apk/libmraa-2.2.0-r7.apk`. Copy them back to `linkit/feeds/packages/libs/libmraa/patches/` only if you rebuild libmraa.
 
 | Release file | Copied from | Used for |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ cd /mnt/usb/GPIO/apk   # or wherever you copied release/apk
 
 apk --network=no add --allow-untrusted ./ossdntest-1.0.0-r1.apk
 apk --network=no add --allow-untrusted --force-reinstall \
-  ./libmraa-2.2.0-r6.apk \
+  ./libmraa-2.2.0-r7.apk \
   ./libledinterface-1.0-r2.apk \
   ./libi2cinterface-1.0-r2.apk \
   ./libhweventcallback-1.0-r2.apk \
