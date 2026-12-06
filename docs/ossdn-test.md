@@ -194,6 +194,8 @@ These are **runtime** CLI errors (same as 15.05). They are not compile/GCC14 iss
 
 **One-issue-at-a-time log** (symptom, cause, steps, verify): [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md). Issue 1 is `productinfo` 1201 / auto after reboot.
 
+**All numeric codes by feature** (meaning, depends-on, how to solve): [ossdn-test-error-codes.md](./ossdn-test-error-codes.md).
+
 ### 7.1 `ossdn-test productinfo` → `productinfo error: 1201` and empty `msg:`
 
 **Seen on the board:**

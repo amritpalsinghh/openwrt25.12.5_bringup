@@ -60,6 +60,7 @@ openwrt25.12.5_bringup/
 │   ├── ossdn-test-source-changes.md
 │   ├── ossdn-test-testplan.md
 │   ├── ossdn-test-troubleshooting.md
+│   ├── ossdn-test-error-codes.md
 │   ├── libwebsockets-disabled.md
 │   ├── github-tags.md
 │   └── project-phases.md
@@ -72,6 +73,7 @@ openwrt25.12.5_bringup/
     │   │   ├── helloworld/
     │   │   ├── hellocpp/
     │   │   ├── ossdn-test/
+│   │   ├── ossdn-test_dummy/
     │   │   └── xmfh-init-script/
     │   ├── libraries/
     │   └── additional_files/
@@ -109,9 +111,13 @@ Use this index to navigate project documentation.
 | 3 | [Initial Setup](./docs/initial_setup.md) | Clone, setup script, OpenWrt source tree (phase 1). | Available |
 | 3a | [helloworld / hellocpp](./docs/helloworld_hellocpp.md) | C and C++ APK modules (phase 2). | Available |
 | 3b | [ossdn-test](./docs/ossdn-test.md) | Product CLI enable (phase 3). | Available |
+| 3b1 | [ossdn-test_dummy](./docs/ossdn-test-dummy.md) | Hello-only clone of the ossdn-test package layout (`/bin/ossdn-test-dummy`). | Available |
 | 3c | [ossdn-test source changes](./docs/ossdn-test-source-changes.md) | Every `.c` / `.h` / Makefile edit vs 15.05: problem, cause, fix. | Available |
 | 3d | [ossdn-test test plan](./docs/ossdn-test-testplan.md) | What can PASS now, steps, dependencies; what cannot yet and why. | Available |
 | 3e | [ossdn-test troubleshooting](./docs/ossdn-test-troubleshooting.md) | One issue at a time; issue 1 = productinfo 1201 / auto after reboot. | Available |
+| 3e1 | [ossdn-test error codes](./docs/ossdn-test-error-codes.md) | All CLI return codes by feature: meaning, depends-on, how to solve. | Available |
+| 3f | [Empty LinkIt bringup](./docs/empty-linkit-bringup.md) | Replay a new/empty board to the current stage (issues 1–11): prereqs, APKs, every cmd, precautions. | Available |
+| 3g | [Release bundle](./release/RELEASE.md) | Latest firmware + APKs to copy onto USB; each file’s source path and what it enables. | Available |
 | 4 | Target Configuration | LinkIt Smart 7688 target and device configuration. | Planned |
 | 5 | Kernel Configuration | Kernel options, drivers, and kernel customization. | Planned |
 | 6 | Package Development | Custom OpenWrt package development and integration. | Planned |

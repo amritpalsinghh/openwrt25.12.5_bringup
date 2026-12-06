@@ -39,7 +39,8 @@ Each change below follows the same pattern:
 3. **Change** — exact edit.
 4. **Why this fix** — same product behaviour; only enough to compile.
 
-Libraries with **no** `.c` / `.h` diff vs 15.05: `HwEventCallback`, `ledinterface`, `batterymanagement`, `crc`, `common`, `powermanagement`, `freescaleinterface`.
+Libraries with **no** `.c` / `.h` diff vs 15.05: `batterymanagement`, `common`, `powermanagement`, `freescaleinterface`.  
+Runtime 25.12.5 diffs (not compile-only): `HwEventCallback` / `otdrinterface` GPIO 512+N; `ledinterface` + `crc/i2c_uC_comm.c` for libmraa 2.2.0 LED **1810** (issue 9).
 
 ---
 

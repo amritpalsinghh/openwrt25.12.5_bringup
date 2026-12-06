@@ -170,6 +170,14 @@ start() {
                 echo "otdr_emu not installed; skip (no musl sources)" > /dev/console
         fi
 
+        # initialProductInfo() parses /etc/banner for the first ": v"
+        # (15.05 XMF banner). Stock 25.12.5 banner has no such token, so
+        # productinfo "Firmware Ver" stayed empty even when EEPROM filled.
+        if [ -f /usr/lib/xmfh/banner ] && ! grep -q ': v' /etc/banner 2>/dev/null; then
+                cat /usr/lib/xmfh/banner >> /etc/banner
+                echo "xmfh-init: appended XMF-H firmware version to /etc/banner" > /dev/console
+        fi
+
         ##### To create blank product information /tmp/product_info.json File  ##########
         echo "{\"XMFH\":{\"Firmware Ver\":\"\",\"Hardware Rev\":\"\",\"Freescale Ver\":\"\",\"Freescale Package\":\"\",\"Serial Number\":\"\",\"OTDR\":{\"Firmware Ver\":\"\",\"Emulator Ver\": \"\",\"FPGA Ver\": \"\"},\"OCM\":{\"Firmware Ver\":\"\"}}}" > /tmp/product_info.json
 
@@ -183,6 +191,20 @@ start() {
 
         # wifiwait.sh not started: network stack left reset.
 
+        # OTDR/OCM version keys need the power-daemon socket (osa_cal inits
+        # after it exists). Wait so boottimeproductinfo is not too early.
+        i=0
+        while [ "$i" -lt 15 ]; do
+                if [ -e /tmp/powermgt_daemon ]; then
+                        echo "xmfh-init: /tmp/powermgt_daemon present" > /dev/console
+                        break
+                fi
+                sleep 1
+                i=$((i + 1))
+        done
+        if [ ! -e /tmp/powermgt_daemon ]; then
+                echo "xmfh-init: /tmp/powermgt_daemon missing; OTDR/OCM productinfo keys may stay empty" > /dev/console
+        fi
         sleep 3
 
         ##### To update product information /tmp/product_info.json File based on responses from instruments  ##########

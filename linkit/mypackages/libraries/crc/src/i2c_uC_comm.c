@@ -3,6 +3,8 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <unistd.h>
+#include <time.h>
 #include "calc_crc8.h"
 #include "xmfh_err.h"
 #include <errno.h>
@@ -72,6 +74,17 @@ long long time_diff_ms ( struct timespec *ts0, struct timespec *ts1 )
 {   return ((ts1->tv_sec * 1000000000LL + ts1->tv_nsec) - (ts0->tv_sec * 1000000000LL + ts0->tv_nsec)) / 1000000LL;
 }
 
+/* Kernel 6.12 mt7621 NACK is ENXIO; some paths use EIO / EREMOTEIO. 15.05 used errno==6. */
+static int i2c_errno_is_nack(void)
+{   return (errno == ENXIO || errno == EIO || errno == EREMOTEIO);
+}
+
+/* mraa 2.2.0 returns -1 on a failed/short read; 15.05 returned 0. */
+static int i2c_mraa_read(mraa_i2c_context i2c, unsigned char *buf, int length)
+{   int n = mraa_i2c_read(i2c, buf, length);
+    return (n < 0) ? 0 : n;
+}
+
 int i2c_read (mraa_i2c_context i2c, unsigned char *out_payload, unsigned char nDataLength, unsigned char *sequenceID, bool is_cached)
 {   /*  response format from slave as following:
      byte[0] = total length of whole response
@@ -97,8 +110,8 @@ int i2c_read (mraa_i2c_context i2c, unsigned char *out_payload, unsigned char nD
     i2c_inprogress_timeout_configure();
     i2c_read_timeout_configure();
     do
-    {   const size_t len = mraa_i2c_read(i2c, responseBuf, 3);
-        if(len == 0 && errno == 6)
+    {   int len = i2c_mraa_read(i2c, responseBuf, 3);
+        if(len == 0 && i2c_errno_is_nack())
         {   return DEVICE_I2C_NACK_ERROR;
         }
         else if(len != 3)
@@ -115,8 +128,8 @@ int i2c_read (mraa_i2c_context i2c, unsigned char *out_payload, unsigned char nD
         return I2C_MRAA_READ_ERROR;
 
     for ( ; ; )
-    {   const size_t len = mraa_i2c_read(i2c, responseBuf, nDataLength+4);
-        if(len == 0 && errno == 6)
+    {   int len = i2c_mraa_read(i2c, responseBuf, nDataLength+4);
+        if(len == 0 && i2c_errno_is_nack())
         {   return DEVICE_I2C_NACK_ERROR;
         }
         else if(len != nDataLength+4)
@@ -235,13 +248,16 @@ int device_read(mraa_i2c_context i2c, unsigned char *request,size_t requestLengt
     buf[len] = calc_crc8_msbfirst(0, buf, buf[0]-1);
 
     l_i_status  = mraa_i2c_write( i2c, buf, buf[0]);
-    if(l_i_status != MRAA_SUCCESS && errno == 6)
+    if(l_i_status != MRAA_SUCCESS && i2c_errno_is_nack())
     {   return DEVICE_I2C_NACK_ERROR;
     }
     else if(l_i_status != MRAA_SUCCESS)
     {   return  I2C_MRAA_WRITE_ERROR;
     }
     l_i_status = i2c_read(i2c, out_payload,buf[len - 1], sequenceID, is_cached);
+    if(l_i_status == I2C_NACK_ERROR)
+    {   return DEVICE_I2C_NACK_ERROR;
+    }
 
     return l_i_status;
 }
@@ -274,12 +290,16 @@ int device_write(mraa_i2c_context i2c, unsigned char nDevice, unsigned char nReg
 
 
     l_i_status  = mraa_i2c_write(i2c, buf, nDataLength+6);
-    if(l_i_status != MRAA_SUCCESS && errno == 6)
+    if(l_i_status != MRAA_SUCCESS && i2c_errno_is_nack())
     {   return DEVICE_I2C_NACK_ERROR;
     }
     else if(l_i_status != MRAA_SUCCESS)
     {   return  I2C_MRAA_WRITE_ERROR;
     }
 
-    return i2c_read(i2c, 0, 0, sequenceID, 0);
+    l_i_status = i2c_read(i2c, 0, 0, sequenceID, 0);
+    if(l_i_status == I2C_NACK_ERROR)
+    {   return DEVICE_I2C_NACK_ERROR;
+    }
+    return l_i_status;
 }

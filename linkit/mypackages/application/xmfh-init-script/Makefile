@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=xmfh-init-script
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 PKG_LICENSE:=GPL-2.0-only
 
@@ -42,6 +42,7 @@ define Package/xmfh-init-script/install
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/xmfh-boot $(1)/usr/lib/xmfh/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/wifiwait.sh $(1)/usr/lib/xmfh/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/imageflash.sh $(1)/usr/lib/xmfh/
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/banner $(1)/usr/lib/xmfh/banner
 endef
 
 # apk keeps modified /etc files as .apk-new. Delete the live init script

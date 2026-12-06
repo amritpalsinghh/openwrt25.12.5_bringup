@@ -39,6 +39,7 @@ FILE *g_px_ledLgrFileptr = NULL;
 #define LED_READ_RESP_LEN                3
 #define LED_I2C_ADDRESS                  0x2b
 #define LED_MAX_COUNT                    4
+#define LED_ENABLE_RETRY                 5
 
 /** MRAA i2c init node */
 mraa_i2c_context g_p_led_init = NULL;
@@ -60,62 +61,77 @@ int LEDreadWrite(uint8_t* i_ui8_data, uint8_t* o_ui8_data, int i_i_n);
 int LEDEnableController(bool i_b_state)
 {   int l_i_returnStatus = LED_SUCCESS;
     uint8_t l_ui8_Data = 0x00;
+    int l_i_try;
 
 
     LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[Entering into [%s]", __func__);
 
-    do
-    {   if(i_b_state == 1)
-        {   /** Write 0x40 data to the register address 0x00 */
-
-            l_ui8_Data = 0x40;
-            l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x00, &l_ui8_Data, 1, &g_ui8_sequenceID);
-            if(l_i_returnStatus)
-            {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
-                {   l_i_returnStatus = LED_NACK_ERROR;
-                    LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
-                    break;
-                }
-                LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
-                l_i_returnStatus = LED_WRITE_ERROR;
+    for (l_i_try = 0; l_i_try < LED_ENABLE_RETRY; l_i_try++)
+    {   l_i_returnStatus = LED_SUCCESS;
+        do
+        {   if(!g_p_led_init)
+            {   l_i_returnStatus = LED_INIT_ERROR;
+                break;
+            }
+            if (mraa_i2c_address(g_p_led_init, FSL_I2C_SLAVE_ADDRESS) != LED_SUCCESS)
+            {   l_i_returnStatus = LED_SET_ADDR_ERROR;
                 break;
             }
 
-            /** Write 0x00 data to the register address 0x02 */
-            l_ui8_Data = 0x00;
-            l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x02, &l_ui8_Data, 1, &g_ui8_sequenceID);
-            if(l_i_returnStatus)
-            {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
-                {   l_i_returnStatus = LED_NACK_ERROR;
+            if(i_b_state == 1)
+            {   /** Write 0x40 data to the register address 0x00 */
+
+                l_ui8_Data = 0x40;
+                l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x00, &l_ui8_Data, 1, &g_ui8_sequenceID);
+                if(l_i_returnStatus)
+                {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
+                    {   l_i_returnStatus = LED_NACK_ERROR;
+                        LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                        break;
+                    }
                     LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                    l_i_returnStatus = LED_WRITE_ERROR;
                     break;
                 }
-                LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
-                l_i_returnStatus = LED_WRITE_ERROR;
-                break;
-            }
 
+                /** Write 0x00 data to the register address 0x02 */
+                l_ui8_Data = 0x00;
+                l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x02, &l_ui8_Data, 1, &g_ui8_sequenceID);
+                if(l_i_returnStatus)
+                {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
+                    {   l_i_returnStatus = LED_NACK_ERROR;
+                        LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                        break;
+                    }
+                    LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                    l_i_returnStatus = LED_WRITE_ERROR;
+                    break;
+                }
+
+            }
+            else
+            {   /** Write 0x00 data to the register address 0x00 */
+                l_ui8_Data = 0x00;
+                l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x00, &l_ui8_Data, 1, &g_ui8_sequenceID);
+                if(l_i_returnStatus)
+                {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
+                    {   l_i_returnStatus = LED_NACK_ERROR;
+                        LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                        break;
+                    }
+                    LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
+                    l_i_returnStatus = LED_WRITE_ERROR;
+                    break;
+                }
+
+            }
         }
-        else
-        {   /** Write 0x00 data to the register address 0x00 */
-            l_ui8_Data = 0x00;
-            l_i_returnStatus = device_write(g_p_led_init, LED_I2C_ADDRESS, 0x00, &l_ui8_Data, 1, &g_ui8_sequenceID);
-            if(l_i_returnStatus)
-            {   if(l_i_returnStatus == DEVICE_I2C_NACK_ERROR)
-                {   l_i_returnStatus = LED_NACK_ERROR;
-                    LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
-                    break;
-                }
-                LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[<%s>: device write operation failed Error: %d]", __func__, l_i_returnStatus);
-                l_i_returnStatus = LED_WRITE_ERROR;
-                break;
-            }
+        while(0);
 
-        }
-
-
+        if (l_i_returnStatus == LED_SUCCESS)
+            break;
+        usleep(50000);
     }
-    while(0);
     LOG_INFO(&g_px_ledLgrFileptr, NULL, g_i_lgrLedMode, "LED:[Exiting function: %s: Return Value: %d]", __func__, l_i_returnStatus);
 
     return l_i_returnStatus;
@@ -141,8 +157,12 @@ int LEDBrightness(E_LEDID i_e_ledId, uint8_t i_ui8_colorRed,
     int l_i_returnStatus = LED_SUCCESS;
 
     do
-    {   if(!g_p_led_init)
+    {           if(!g_p_led_init)
         {   l_i_returnStatus = LED_INIT_ERROR;
+            break;
+        }
+        if (mraa_i2c_address(g_p_led_init, FSL_I2C_SLAVE_ADDRESS) != LED_SUCCESS)
+        {   l_i_returnStatus = LED_SET_ADDR_ERROR;
             break;
         }
 
@@ -308,6 +328,9 @@ int LEDInit()
         {   l_i_returnStatus = LED_INIT_ERROR;
             break;
         }
+
+        /* 100 kHz like battery/eeprom. LinkIt mtk_i2c_freq is a no-op success. */
+        (void)mraa_i2c_frequency(g_p_led_init, MRAA_I2C_STD);
 
         /** Set the slave Address*/
         l_i_returnStatus = mraa_i2c_address(g_p_led_init, FSL_I2C_SLAVE_ADDRESS);

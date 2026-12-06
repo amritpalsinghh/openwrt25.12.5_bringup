@@ -1466,6 +1466,31 @@ int set_bits(int i_i16_mask, uint8_t i_ui8_slaveAddr)
     return l_i_status;
 }
 
+/* 15.05 mraa_gpio_init(N) used SoC line N (sysfs gpioN, chip base 0).
+ * Kernel 6.12: sysfs global = gpiochip base + N (LinkIt bank0 base 512).
+ * GPIO 37 is bank1 (512+37=549). mraa_gpio_init(37) is not a LinkIt pin map entry. */
+static int xmfh_gpio_sysfs_base(void)
+{   FILE *fp;
+    int base = 0;
+
+    fp = fopen("/tmp/xmfh_gpio_base", "r");
+    if (fp)
+    {   if (fscanf(fp, "%d", &base) == 1)
+        {   fclose(fp);
+            return base;
+        }
+        fclose(fp);
+    }
+    fp = fopen("/sys/class/gpio/gpiochip512/base", "r");
+    if (fp)
+    {   if (fscanf(fp, "%d", &base) != 1)
+            base = 512;
+        fclose(fp);
+        return base;
+    }
+    return 0;
+}
+
 /*******************************************************************************************************
  * @brief This function to toggle GPIO for front connector.
  *
@@ -1478,19 +1503,20 @@ int set_bits(int i_i16_mask, uint8_t i_ui8_slaveAddr)
 int OPSWGPIOWrite(int i_i_gpio, int i_i_value)
 {   int l_i_status = OP_SW_SUCCESS;
     mraa_gpio_context l_gpio = NULL;
+    int l_i_sys = xmfh_gpio_sysfs_base() + i_i_gpio;
 
 #ifdef DEBUG
-    printf("Entering into %s GPIO:%d, value:%d\n", __func__, i_i_gpio, i_i_value);
+    printf("Entering into %s GPIO:%d, sysfs:%d, value:%d\n", __func__, i_i_gpio, l_i_sys, i_i_value);
 #endif
     do
     {   /* initialize mraa for the platform (not needed most of the times) */
         mraa_init();
-        /* initialize GPIO pin */
-        l_gpio = mraa_gpio_init(i_i_gpio);
+        /* initialize GPIO pin (raw linux number: 15.05 was N, 6.12 is 512+N) */
+        l_gpio = mraa_gpio_init_raw(l_i_sys);
         if (l_gpio == NULL)
         {
 #ifdef DEBUG
-            printf("Failed to initialize GPIO: %d\n", i_i_gpio);
+            printf("Failed to initialize GPIO: %d (sysfs %d)\n", i_i_gpio, l_i_sys);
 #endif
             mraa_deinit();
             l_i_status = GPIO_INIT_ERROR;

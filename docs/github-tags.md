@@ -85,6 +85,8 @@ Rules used here: commit and push `main` **before** tagging; one tag per mileston
 | `v0.0.4` | 23 Nov 2026 | ossdn-test product CLI as add-on package | [ossdn-test.md](./ossdn-test.md) (enable) |
 | `v0.0.5` | 26 Nov 2026 | xmfh-init-script bring-up + USB stick APK kmods | [project-phases.md](./project-phases.md), [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md), [ossdn-test-install.md](./ossdn-test-install.md), [ossdn-test-testplan.md](./ossdn-test-testplan.md), [ossdn-test.md](./ossdn-test.md) |
 | `v0.0.6` | 30 Nov 2026 | ossdn-test issues, solutions, and companion changes | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md), [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md), [ossdn-test-source-changes.md](./ossdn-test-source-changes.md), [migration-journey-kt.md](./migration-journey-kt.md) |
+| `v0.0.7` | 1 Dec 2026 | GPIO 512+N, apk-new, I2C/libmraa r5, power daemon; remaining NACKs | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) issues 4–8, [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md) |
+| `v0.0.8` | 2 Dec 2026 | LED 1810, OSA cal 1725, productinfo Firmware Ver (issues 9–11) | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) issues 9–11 |
 
 Work directory for the recreate commands below:
 
@@ -92,7 +94,7 @@ Work directory for the recreate commands below:
 cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
 ```
 
-`v0.0.1`–`v0.0.4` are **already on GitHub**. Recreate those only on another repo, or after deleting the tag (section 1). `v0.0.5` and `v0.0.6` are **not** on GitHub until you commit the matching milestone, run the command in that section, and push. An earlier draft of `v0.0.5` was docs-only; the body below (init + USB) is the one to use.
+`v0.0.1`–`v0.0.4` are **already on GitHub**. Recreate those only on another repo, or after deleting the tag (section 1). `v0.0.5`–`v0.0.8` are **not** on GitHub until you commit the matching milestone, run the command in that section, and push. An earlier draft of `v0.0.5` was docs-only; the body below (init + USB) is the one to use.
 
 ---
 
@@ -250,20 +252,156 @@ git push origin v0.0.6
 
 ---
 
-## 3. Next tag after `v0.0.6`
+### v0.0.7 — GPIO sysfs, I2C/libmraa, power daemon (bus opens; slaves NACK)
+
+`v0.0.6` classified runtime failures. This tag is **kernel 6.12 GPIO numbers**, **apk not leaving `.apk-new`**, **I2C kmods + libmraa without `/dev/mem`**, and **powermgt-daemon**. After libmraa r5 the bus **opens**; remaining codes are **NACK**, not init-NULL. Commit and push `main` **before** tagging. `ossdn_test.c` still unchanged.
+
+Docs in this tag:
+
+| File | What it is for |
+| --- | --- |
+| [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) | Issues 4–8: GPIO 512, apk-new, GPIO0-before-hwrev, libmraa mmap, all-slave NACK |
+| [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md) | EEPROM 0x56, Freescale 0x21, I2C vs power socket |
+
+```bash
+cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
+git status -sb
+git tag -l --sort=v:refname
+git tag -a v0.0.7 -m "$(cat <<'EOF'
+GPIO, I2C, and power-daemon bring-up on OpenWrt 25.12.5.
+Bus and GPIO now open; remaining errors are slave NACKs, not init-NULL.
+
+GPIO (kernel 6.12 sysfs)
+- gpiochip bases are 512 / 544 / 576, not 0 as on 15.05
+- SoC GPIO N maps to sysfs 512+N (proven: 512=GPIO0, 514=GPIO2, 526=GPIO14, 529=GPIO17)
+- echo 0 / 14 / 17 failed with invalid GPIO; init r3 still used raw numbers
+- init r4: gpio_setup exports gpiochip bank0 base + N and logs the mapping
+- HardwareEventCallback r2: gpio14 / gpio2 via /tmp/xmfh_gpio_base (or gpiochip512)
+- otdr_interface r2: OtdrSwitchUart writes gpio(base+17), not gpio17
+- init r6: pulse GPIO0 (slave enable) low then high before ossdn-test hwrev
+- init r7: sleep 2 after the enable pulse; print gpio512 value (expect 1)
+
+Init script packaging (apk)
+- apk treats /etc as config; r4 init landed as xmfh-init-script.apk-new
+- live /etc/init.d/xmfh-init-script stayed the old script (still exported gpio0)
+- r5: boot body moved to /usr/lib/xmfh/xmfh-boot; thin /etc/init.d wrapper
+- preinst deletes the live init so apk does not keep .apk-new
+- r2 already moved wifiwait / imageflash out of /etc/init.d (apk must not run them)
+- PKG_RELEASE 4 through 7; install with --network=no --allow-untrusted --force-reinstall
+- apk cache warnings for downloads.openwrt.org packages.adb are expected offline
+
+I2C kernel
+- kmod-i2c-core=y and kmod-i2c-mt7628=y (15.05 used kmod-i2c-ralink)
+- DTS &i2c status okay; pinctrl i2c_pins is GPIO4 SCL / GPIO5 SDA
+- board has crw------- /dev/i2c-0 after the I2C image / kmods
+- 15.05 remuxed I2C through /dev/mem; this kernel has CONFIG_DEVMEM unset
+
+libmraa 2.2.0
+- LinkIt mtk_common() required /dev/mem mmap of GPIOMODE before describing I2C bus 0
+- mmap failed so mraa_i2c_init(0) returned NULL
+- that produced 2251 FSCALE_INIT, 1720 OP_SW_INIT, 1801 LED_INIT, 1701 BatteryAPIInit, 1740 ADC_INIT
+- patch 040: mmap failure is non-fatal; mtk_set_pinmux no-ops if gpio_mmap_reg is NULL
+- libmraa-2.2.0-r5.apk installed; those init-NULL codes are gone
+- CONFIG_DEVMEM was not enabled; I2C uses kernel pinctrl /dev/i2c-0
+
+Power management daemon
+- 1028 OTDR_INIT was missing Unix socket /tmp/powermgt_daemon
+- package powermgt-daemon 1.0.0-r1: /bin/powermgt-daemon
+- init path is /etc/init.d/powermgt_daemon (underscore), not rc.common
+- enable prints usage; start works and creates the socket
+- after start: console shows OTDR Powered off (1028 gone)
+
+Verified on the board after libmraa r5
+- gpiochip bank0 base=512; SoC GPIO 0 / 2 / 14 / 17 map correctly
+- /dev/i2c-0 present
+- Freescale / LED / battery / ADC init succeed (no 2251 / 1801 / 1701 / 1740)
+- 1028 gone; OTDR Powered off
+- otdr_emu and gaugeSet still skipped (no musl sources)
+
+Still open (issue 8 — all slaves NACK)
+- 2103 EEPROM Hardware Revision Failed (getEEPROMHardRev masks 2100 / 2104 as 2103)
+- 2751 DEVICE_I2C_NACK on PwrMgtMCU slave 0x21
+- 1786 OP_NACK optical switch enable
+- 1813 LED_NACK LED controller enable
+- 1718 BATTERYAPI_NACK charge cycle and charger temp
+- 1743 ADC_READ_WORD; IO expander data fail; empty boottime productinfo JSON
+- next probe: cat /sys/class/gpio/gpio512/value (expect 1)
+- next probe: pinctrl pinmux-pins for i2c / gpio4 / gpio5
+- same 15.05 addresses: EEPROM 0x56, Freescale 0x21
+- if gpio512=1 and pinmux is i2c, leftover is electrical (enable / harness), not C
+
+Not changed
+- ossdn_test.c unchanged
+- otdr_emu / xmfhwxx not invented
+- firmware not rebuilt only to turn on DEVMEM
+- network left as reset; wan.device=apcli0 not deleted
+
+Docs
+- ossdn-test-troubleshooting.md issues 4 through 8
+- ossdn-test-slave-peripherals.md
+- github-tags.md this command
+EOF
+)"
+git push origin v0.0.7
+```
+
+---
+
+### v0.0.8 — LED brightness, OSA GPIO, productinfo versions (issues 9–11)
+
+`v0.0.7` opened I2C and GPIO. This tag is **LED PWM 1810**, **osa_cal 1725**, and **productinfo Firmware Ver**. Commit and push `main` **before** tagging. `ossdn_test.c` still unchanged. `otdr_emu` still blocked (Emulator Ver stays empty).
+
+Docs in this tag:
+
+| File | What it is for |
+| --- | --- |
+| [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) | Issues 9–11: LED 1810, OSA 1725, productinfo `: v` banner |
+
+```bash
+cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
+git status -sb
+git tag -l --sort=v:refname
+git tag -a v0.0.8 -m "$(cat <<'EOF'
+LED, OSA GPIO, and productinfo versions on OpenWrt 25.12.5 (issues 9–11).
+
+Issue 9 — LED brightness 1810
+- on/off worked; enable + ALL/ALM brightness failed LED_WRITE_ERROR (1810)
+- libmraa 2.2 SMBus I2C_BLOCK_DATA was not the 15.05 Freescale length/seq/'w' frame
+- patch 041: raw write(); read returns 0 on error; libmraa 2.2.0-r6
+- libledinterface r2: 100 kHz, re-set 0x21, retry enable 5×; i2c_uC_comm int not size_t
+
+Issue 10 — osa_cal GPIO 1725
+- OCM/OTDR/SFP init OK; osaCalibration failed GPIO_INIT_ERROR on first OSWcal write
+- OPSWGPIOWrite(37) then (3): mraa_gpio_init(37) is not a LinkIt pin (map 0–31)
+- kernel 6.12 sysfs is 512+N (549 / 515); use mraa_gpio_init_raw(base+N)
+- libi2cinterface 1.0-r2 (same helper as OTDR / HwEvent)
+
+Issue 11 — productinfo incomplete versions
+- JSON present (not 1201); Hardware Rev / Serial / Freescale Package already filled
+- Firmware Ver empty: stock /etc/banner has no ": v" (15.05 had : v4.1.4.38)
+- init r8 appends : v25.12.5; wait for /tmp/powermgt_daemon; re-run boottimeproductinfo
+- OTDR Emulator Ver stays empty (otdr_emu blocked); ossdn_test.c unchanged
+EOF
+)"
+git push origin v0.0.8
+```
+
+---
+
+## 3. Next tag after `v0.0.8`
 
 After the next milestone is **committed and pushed** on `main`:
 
 ```bash
 cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
 git tag -l --sort=v:refname
-git tag -a v0.0.7 -m "$(cat <<'EOF'
+git tag -a v0.0.9 -m "$(cat <<'EOF'
 Title of the next milestone
 
 - Bullet.
 EOF
 )"
-git push origin v0.0.7
+git push origin v0.0.9
 ```
 
 On GitHub: **Releases** → the tag appears after the push. Optional: **Draft a new release** from that tag if you want a download page; the tag itself is enough to mark the milestone.
@@ -271,4 +409,4 @@ On GitHub: **Releases** → the tag appears after the push. Optional: **Draft a 
 ---
 
 **Repo:** `amritpalsinghh/openwrt25.12.5_bringup`  
-**Tags recorded:** `v0.0.1` … `v0.0.4` on GitHub; `v0.0.5` (init + USB) and `v0.0.6` (ossdn-test issues) commands ready after those milestones are committed
+**Tags recorded:** `v0.0.1` … `v0.0.4` on GitHub; `v0.0.5` (init + USB), `v0.0.6` (ossdn-test issues), `v0.0.7` (GPIO/I2C/libmraa/NACK), `v0.0.8` (LED/OSA/productinfo issues 9–11) commands ready after those milestones are committed
