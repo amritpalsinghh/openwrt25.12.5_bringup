@@ -1,6 +1,6 @@
 # ossdn-test error codes (by feature)
 
-[← Back to Main README](../README.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md) · [Empty board replay](./empty-linkit-bringup.md) · [Release APKs](../release/RELEASE.md)
+[← Back to Main README](../README.md) · [Troubleshooting log](./ossdn-test-troubleshooting.md) · [Daemons](./ossdn-test-daemons.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md) · [Empty board replay](./empty-linkit-bringup.md) · [Release APKs](../release/RELEASE.md)
 
 Numeric return values from `/bin/ossdn-test` and the XMF libraries on OpenWrt **v25.12.5** bringup. **0** is success unless noted. `ossdn_test.c` does not invent these codes; they come from the headers listed in each section.
 

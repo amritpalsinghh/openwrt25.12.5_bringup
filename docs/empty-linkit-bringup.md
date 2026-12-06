@@ -688,6 +688,7 @@ ossdn-test power_off_otdr
 | [ossdn-test-install.md](./ossdn-test-install.md) | SCP / USB / U-Boot image |
 | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) | Issues 1–11 (why each APK exists) |
 | [ossdn-test-error-codes.md](./ossdn-test-error-codes.md) | All CLI codes by feature: meaning, depends-on, how to solve |
+| [ossdn-test-daemons.md](./ossdn-test-daemons.md) | powermgt-daemon, watchdog, boot init: create and run |
 | [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md) | I2C vs UART vs daemon map |
 | [ossdn-test-testplan.md](./ossdn-test-testplan.md) | What can PASS now |
 | [github-tags.md](./github-tags.md) | `v0.0.1`–`v0.0.8` commands |

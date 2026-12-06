@@ -1,6 +1,6 @@
 # ossdn-test troubleshooting (one issue at a time)
 
-[← Back to Main README](../README.md) · [Error codes (all)](./ossdn-test-error-codes.md) · [Empty board replay](./empty-linkit-bringup.md) · [Build / run](./ossdn-test.md) · [Test plan](./ossdn-test-testplan.md) · [Source changes](./ossdn-test-source-changes.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md)
+[← Back to Main README](../README.md) · [Error codes (all)](./ossdn-test-error-codes.md) · [Daemons](./ossdn-test-daemons.md) · [Empty board replay](./empty-linkit-bringup.md) · [Build / run](./ossdn-test.md) · [Test plan](./ossdn-test-testplan.md) · [Source changes](./ossdn-test-source-changes.md) · [Slave / peripherals](./ossdn-test-slave-peripherals.md)
 
 Living log of **runtime** `ossdn-test` problems on OpenWrt v25.12.5 bringup. Each issue uses the same six parts: **symptom → what the issue is → why it happened → what we changed (and why) → actions (install / rebuild) → what should be good after the change**.
 

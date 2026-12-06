@@ -61,6 +61,7 @@ openwrt25.12.5_bringup/
 │   ├── ossdn-test-testplan.md
 │   ├── ossdn-test-troubleshooting.md
 │   ├── ossdn-test-error-codes.md
+│   ├── ossdn-test-daemons.md
 │   ├── libwebsockets-disabled.md
 │   ├── github-tags.md
 │   └── project-phases.md
@@ -116,6 +117,7 @@ Use this index to navigate project documentation.
 | 3d | [ossdn-test test plan](./docs/ossdn-test-testplan.md) | What can PASS now, steps, dependencies; what cannot yet and why. | Available |
 | 3e | [ossdn-test troubleshooting](./docs/ossdn-test-troubleshooting.md) | One issue at a time; issue 1 = productinfo 1201 / auto after reboot. | Available |
 | 3e1 | [ossdn-test error codes](./docs/ossdn-test-error-codes.md) | All CLI return codes by feature: meaning, depends-on, how to solve. | Available |
+| 3e2 | [ossdn-test daemons](./docs/ossdn-test-daemons.md) | powermgt-daemon, watchdog, boot init: how they are created and run. | Available |
 | 3f | [Empty LinkIt bringup](./docs/empty-linkit-bringup.md) | Replay a new/empty board to the current stage (issues 1–11): prereqs, APKs, every cmd, precautions. | Available |
 | 3g | [Release bundle](./release/RELEASE.md) | Latest firmware + APKs to copy onto USB; each file’s source path and what it enables. | Available |
 | 4 | Target Configuration | LinkIt Smart 7688 target and device configuration. | Planned |

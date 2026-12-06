@@ -87,6 +87,7 @@ Rules used here: commit and push `main` **before** tagging; one tag per mileston
 | `v0.0.6` | 30 Nov 2026 | ossdn-test issues, solutions, and companion changes | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md), [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md), [ossdn-test-source-changes.md](./ossdn-test-source-changes.md), [migration-journey-kt.md](./migration-journey-kt.md) |
 | `v0.0.7` | 1 Dec 2026 | GPIO 512+N, apk-new, I2C/libmraa r5, power daemon; remaining NACKs | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) issues 4–8, [ossdn-test-slave-peripherals.md](./ossdn-test-slave-peripherals.md) |
 | `v0.0.8` | 2 Dec 2026 | LED 1810, OSA cal 1725, productinfo Firmware Ver (issues 9–11) | [ossdn-test-troubleshooting.md](./ossdn-test-troubleshooting.md) issues 9–11 |
+| `v0.0.9` | 7 Dec 2026 | Empty-board replay, release bundle, dummy CLI, error-code catalog | [empty-linkit-bringup.md](./empty-linkit-bringup.md), [release/RELEASE.md](../release/RELEASE.md), [ossdn-test-dummy.md](./ossdn-test-dummy.md), [ossdn-test-error-codes.md](./ossdn-test-error-codes.md) |
 
 Work directory for the recreate commands below:
 
@@ -94,7 +95,7 @@ Work directory for the recreate commands below:
 cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
 ```
 
-`v0.0.1`–`v0.0.4` are **already on GitHub**. Recreate those only on another repo, or after deleting the tag (section 1). `v0.0.5`–`v0.0.8` are **not** on GitHub until you commit the matching milestone, run the command in that section, and push. An earlier draft of `v0.0.5` was docs-only; the body below (init + USB) is the one to use.
+`v0.0.1`–`v0.0.4` are **already on GitHub**. Recreate those only on another repo, or after deleting the tag (section 1). `v0.0.5`–`v0.0.9` are **not** on GitHub until you commit the matching milestone, run the command in that section, and push. An earlier draft of `v0.0.5` was docs-only; the body below (init + USB) is the one to use.
 
 ---
 
@@ -388,20 +389,66 @@ git push origin v0.0.8
 
 ---
 
-## 3. Next tag after `v0.0.8`
+### v0.0.9 — empty-board replay, release bundle, dummy CLI, error-code catalog
+
+`v0.0.8` closed LED **1810**, OSA **1725**, and Firmware Ver. This tag is **how to replay an empty LinkIt**, the **release folder**, **ossdn-test_dummy**, and the **error-code catalog**. Commit and push `main` **before** tagging. `ossdn_test.c` still unchanged. `otdr_emu` still blocked.
+
+Docs in this tag:
+
+| File | What it is for |
+| --- | --- |
+| [empty-linkit-bringup.md](./empty-linkit-bringup.md) | Empty board → current stage: prereqs, APKs, cmds, precautions |
+| [release/RELEASE.md](../release/RELEASE.md) | Staged firmware + APKs; source path and what each file enables |
+| [ossdn-test-dummy.md](./ossdn-test-dummy.md) | Hello-only clone of ossdn-test package layout |
+| [ossdn-test-error-codes.md](./ossdn-test-error-codes.md) | All CLI codes by feature: meaning, depends-on, how to solve |
+
+```bash
+cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
+git status -sb
+git tag -l --sort=v:refname
+git tag -a v0.0.9 -m "$(cat <<'EOF'
+Empty-board replay, release bundle, dummy CLI, and error-code catalog on OpenWrt 25.12.5.
+
+Replay — empty LinkIt to current stage
+- empty-linkit-bringup.md: prereqs, APKs, every cmd, file locations, precautions
+- issues 1–11 as category/subcategory bullets so a new board can catch this stage
+- I2C kmods must match the running kernel; powermgt_daemon start not enable
+
+Release — staged files for USB bring-up
+- release/firmware, apk, kmod, optional, patches; RELEASE.md maps source path to what each file enables
+- latest: ossdntest r1, init r8, powermgt r1, libmraa r6, led/i2c/hwevent/otdr r2
+- SHA256SUMS; sysupgrade overlay still needs post-flash APKs (image dated 30 Nov)
+
+Dummy module — ossdn-test_dummy
+- same 25.12.5 package layout as ossdn-test; PKG_NAME ossdntest-dummy 1.0.0-r1
+- /bin/ossdn-test-dummy prints hello ossdn-test test; no XMF lib DEPENDS
+- CONFIG_PACKAGE_ossdntest-dummy=m; APK compiled; ossdn_test.c unchanged
+
+Error codes — feature catalog
+- ossdn-test-error-codes.md: meaning, depends-on, how to solve by feature
+- ranges: OTDR 10xx, productinfo 1201, OCM 12xx, SFP 16xx, battery 17xx, LED 18xx, EEPROM 21xx, FSL 22xx, I2C 27xx
+- init-NULL vs NACK vs GPIO 512+N vs missing daemon; 2103/1810 masking noted
+EOF
+)"
+git push origin v0.0.9
+```
+
+---
+
+## 3. Next tag after `v0.0.9`
 
 After the next milestone is **committed and pushed** on `main`:
 
 ```bash
 cd /home/amrit/XMF_H/openwrt/openwrt25.12.5_bringup
 git tag -l --sort=v:refname
-git tag -a v0.0.9 -m "$(cat <<'EOF'
+git tag -a v0.0.10 -m "$(cat <<'EOF'
 Title of the next milestone
 
 - Bullet.
 EOF
 )"
-git push origin v0.0.9
+git push origin v0.0.10
 ```
 
 On GitHub: **Releases** → the tag appears after the push. Optional: **Draft a new release** from that tag if you want a download page; the tag itself is enough to mark the milestone.
@@ -409,4 +456,4 @@ On GitHub: **Releases** → the tag appears after the push. Optional: **Draft a 
 ---
 
 **Repo:** `amritpalsinghh/openwrt25.12.5_bringup`  
-**Tags recorded:** `v0.0.1` … `v0.0.4` on GitHub; `v0.0.5` (init + USB), `v0.0.6` (ossdn-test issues), `v0.0.7` (GPIO/I2C/libmraa/NACK), `v0.0.8` (LED/OSA/productinfo issues 9–11) commands ready after those milestones are committed
+**Tags recorded:** `v0.0.1` … `v0.0.4` on GitHub; `v0.0.5`–`v0.0.9` commands ready after those milestones are committed (`v0.0.9` = replay / release / dummy / error codes)

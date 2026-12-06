@@ -196,6 +196,8 @@ These are **runtime** CLI errors (same as 15.05). They are not compile/GCC14 iss
 
 **All numeric codes by feature** (meaning, depends-on, how to solve): [ossdn-test-error-codes.md](./ossdn-test-error-codes.md).
 
+**Daemons / boot services** (how they are created and run): [ossdn-test-daemons.md](./ossdn-test-daemons.md).
+
 ### 7.1 `ossdn-test productinfo` → `productinfo error: 1201` and empty `msg:`
 
 **Seen on the board:**

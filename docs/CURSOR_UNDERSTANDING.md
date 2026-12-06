@@ -1,6 +1,6 @@
 # Cursor understanding — XMF-H OpenWrt (do not rediscover)
 
-**Last updated:** 7 December 2026 (`ossdn-test-error-codes.md` — all CLI codes by feature + depends/fix)  
+**Last updated:** 7 December 2026 (`ossdn-test-daemons.md` — powermgt-daemon / watchdog / boot init)  
 **Read this first** in every session. Do not scan `openwrt15.05/staging_dir` or `build_dir`. Do not re-derive Makefile rules from scratch.
 
 Longer docs (only open if the task needs them):
@@ -22,6 +22,7 @@ Longer docs (only open if the task needs them):
 | `ossdn-test.md` | bringup CLI: feed, build, run, **§7 troubleshooting** (`productinfo` 1201) |
 | `ossdn-test-dummy.md` | hello-only clone of ossdn-test layout: `ossdntest-dummy`, `/bin/ossdn-test-dummy` |
 | `ossdn-test-error-codes.md` | all `ossdn-test` return codes by feature: meaning, depends-on, how to solve |
+| `ossdn-test-daemons.md` | powermgt-daemon, pwrmgt_daemonstchk, xmfh-init-script: create, run, socket, boot order |
 | `ossdn-test-source-changes.md` | every `.c`/`.h`/Makefile edit vs 15.05: problem, cause, fix (`ossdn_test.c` unchanged) |
 | `ossdn-test-testplan.md` | bringup tests that can PASS now, steps/deps, what cannot yet and why |
 | `ossdn-test-troubleshooting.md` | one issue at a time; issue 1 = productinfo 1201; issue 3 = empty JSON / slave inits |
@@ -30,7 +31,7 @@ Longer docs (only open if the task needs them):
 | `../release/RELEASE.md` | Staged binaries (`release/firmware`, `apk`, `kmod`, `optional`, `patches`); source path + what each file enables |
 | `ossdn-test-install.md` | APK not in image: find, SCP/SSH, USB stick, U-Boot USB firmware |
 | `libwebsockets-disabled.md` | why 15.05 `additional_files/libwebsockets` Makefile is renamed; packages feed 4.4.1 |
-| `github-tags.md` | annotated tag commands; `v0.0.1`–`v0.0.4` on GitHub; `v0.0.5` init+USB; `v0.0.6` ossdn-test issues; `v0.0.7` GPIO/I2C/libmraa/NACK; `v0.0.8` LED/OSA/productinfo issues 9–11; reuse on any git repo |
+| `github-tags.md` | annotated tag commands; `v0.0.1`–`v0.0.4` on GitHub; `v0.0.5` init+USB; `v0.0.6` ossdn-test issues; `v0.0.7` GPIO/I2C/libmraa/NACK; `v0.0.8` LED/OSA/productinfo issues 9–11; `v0.0.9` replay/release/dummy/error-codes; reuse on any git repo |
 | `project-phases.md` | Phases 1–3 done; **phase 4** ossdn-test + 15.05 companion modules (discussion) |
 | `migration-journey-kt.md` | End-to-end KT/presentation: phases, code diffs, reasons, effects, benefits |
 
